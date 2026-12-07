@@ -1,0 +1,942 @@
+/* ============================================================
+   Final Destination — cinematic intro splash
+   Pure CSS globe (transform-only animation => smooth, no video,
+   no canvas/WebGL, GPU-accelerated, works fully offline).
+   ============================================================ */
+
+.fd-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 35%, #0d1e33 0%, #070f1d 55%, #030509 100%);
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.85s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.85s;
+}
+
+.fd-intro.leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---------- real earth video (replaces the old CSS globe) ---------- */
+.fd-intro-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.08) contrast(1.03);
+}
+
+.fd-intro-video-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 58%, rgba(3, 7, 14, 0.1) 0%, rgba(3, 7, 14, 0.55) 62%, rgba(2, 5, 10, 0.88) 100%),
+    linear-gradient(180deg, rgba(3, 7, 14, 0.35) 0%, transparent 22%, transparent 68%, rgba(2, 5, 10, 0.55) 100%);
+}
+
+.fd-intro .intro-eyebrow,
+.fd-intro .intro-title,
+.fd-intro .intro-tagline,
+.fd-intro .intro-loadbar {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- starfield (static layered radial-gradients, cheap) ---------- */
+.fd-intro .stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 22%, rgba(255, 255, 255, .85), transparent),
+    radial-gradient(1.2px 1.2px at 28% 68%, rgba(255, 255, 255, .6), transparent),
+    radial-gradient(1.8px 1.8px at 46% 12%, rgba(255, 255, 255, .75), transparent),
+    radial-gradient(1.2px 1.2px at 62% 78%, rgba(255, 255, 255, .55), transparent),
+    radial-gradient(1.6px 1.6px at 78% 34%, rgba(255, 255, 255, .8), transparent),
+    radial-gradient(1.2px 1.2px at 85% 60%, rgba(255, 255, 255, .5), transparent),
+    radial-gradient(1.4px 1.4px at 6% 82%, rgba(255, 255, 255, .65), transparent),
+    radial-gradient(1.4px 1.4px at 94% 15%, rgba(255, 255, 255, .7), transparent),
+    radial-gradient(1.2px 1.2px at 36% 90%, rgba(255, 255, 255, .5), transparent),
+    radial-gradient(1.6px 1.6px at 70% 5%, rgba(255, 255, 255, .7), transparent);
+  background-repeat: no-repeat;
+  animation: fd-twinkle 4.5s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+
+@keyframes fd-twinkle {
+  0% {
+    opacity: .55;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---------- text block ---------- */
+.fd-intro .intro-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .32em;
+  color: #5ec8ff;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  opacity: 0;
+  animation: fd-rise .7s ease forwards .15s;
+}
+
+.fd-intro .intro-title {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  color: #eef4fb;
+  margin: 0 0 10px;
+  opacity: 0;
+  animation: fd-rise .8s ease forwards .3s;
+}
+
+.fd-intro .intro-title span {
+  background: linear-gradient(120deg, #5ec8ff, #9b8cff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fd-intro .intro-tagline {
+  font-size: 13.5px;
+  color: #8ea0b8;
+  letter-spacing: .02em;
+  margin: 0 0 30px;
+  opacity: 0;
+  animation: fd-rise .7s ease forwards .48s;
+}
+
+@keyframes fd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- loading bar ---------- */
+.fd-intro .intro-loadbar {
+  width: 220px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .08);
+  overflow: hidden;
+  opacity: 0;
+  animation: fd-rise .6s ease forwards .62s;
+}
+
+.fd-intro .intro-loadbar-fill {
+  height: 100%;
+  width: 40%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #5ec8ff, #9b8cff);
+  animation: fd-load 2.6s cubic-bezier(.4, 0, .2, 1) forwards .7s;
+}
+
+@keyframes fd-load {
+  0% {
+    width: 4%;
+  }
+
+  100% {
+    width: 100%;
+  }
+}
+
+/* ---------- skip button ---------- */
+.fd-intro .intro-skip {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  padding: 9px 16px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .05);
+  color: #c2d1e3;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+
+.fd-intro .intro-skip:hover {
+  background: rgba(255, 255, 255, .11);
+  border-color: rgba(255, 255, 255, .24);
+  color: #eef4fb;
+  transform: translateY(-1px);
+}
+
+.fd-intro .intro-skip:active {
+  transform: translateY(0);
+}
+
+/* respect reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .fd-intro-video {
+    display: none;
+  }
+
+  .fd-intro .stars {
+    animation: none;
+    opacity: .8;
+  }
+}
+
+/* ============================================================
+   Location picker — full-screen India outline shown after the
+   intro video finishes, before the cloud transition.
+   ============================================================ */
+.fd-location-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px;
+  background: radial-gradient(ellipse at 50% 30%, #0c1830 0%, #060e1d 50%, #02050b 100%);
+  opacity: 0;
+  transform: scale(0.97);
+  pointer-events: none;
+  transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+}
+
+.fd-location-stage.show {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+/* Ambient radar background grid */
+.fd-location-bg-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 52%, rgba(94, 200, 255, 0.05) 0, rgba(94, 200, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(rgba(94, 200, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 200, 255, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+.fd-location-head {
+  text-align: center;
+  z-index: 2;
+  margin-bottom: 6px;
+}
+
+.fd-location-head .eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: var(--accent, #5ec8ff);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.fd-location-head h2 {
+  font-size: clamp(1.6rem, 3.2vw, 2.3rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #f2f8ff;
+  margin: 0;
+}
+
+.fd-location-head p {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: rgba(200, 225, 250, 0.75);
+  max-width: 620px;
+}
+
+/* Expansive, full-webpage map wrap */
+.fd-location-map-wrap {
+  position: relative;
+  width: min(94vw, 920px);
+  height: min(72vh, 690px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.fd-location-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 8px 32px rgba(0, 0, 0, 0.6));
+}
+
+/* Coastal glowing outline */
+.fd-location-coastal-glow {
+  fill: none;
+  stroke: rgba(70, 140, 210, 0.3);
+  stroke-width: 0.28;
+  stroke-linejoin: round;
+  filter: blur(2px);
+}
+
+/* Main outer country boundary */
+.fd-location-outline {
+  stroke: rgba(94, 175, 240, 0.55);
+  stroke-width: 0.085;
+  stroke-linejoin: round;
+}
+
+/* Monochromatic State Polygons (Matching Reference Choropleth) */
+.fd-location-states-group {
+  pointer-events: auto;
+}
+
+.fd-state-poly {
+  cursor: pointer;
+  transition: fill 0.22s ease, stroke 0.22s ease, filter 0.22s ease;
+}
+
+.fd-state-poly:hover,
+.fd-state-poly.hovered {
+  fill: #1d3960 !important;
+  stroke: rgba(140, 210, 255, 0.75) !important;
+  stroke-width: 0.09 !important;
+  filter: drop-shadow(0 0 4px rgba(94, 200, 255, 0.3));
+}
+
+/* Real internal state borders */
+.fd-location-state-borders {
+  pointer-events: none;
+}
+
+.fd-location-state-border {
+  fill: none;
+  stroke: rgba(110, 180, 235, 0.38);
+  stroke-width: 0.052;
+  stroke-dasharray: 0.2 0.12;
+  stroke-linecap: round;
+}
+
+/* Location Pins & Badges */
+
+.fd-location-pin {
+  cursor: pointer;
+}
+
+/* Main location dot */
+.fd-location-dot {
+  fill: #f0f8ff;
+  stroke: #030d18;
+  stroke-width: 0.14;
+  transition: r 0.15s ease, fill 0.15s ease;
+}
+
+.fd-location-pin:hover .fd-location-dot {
+  r: 6;
+  fill: #00f0ff;
+}
+
+/* Outer signal ring */
+.fd-location-halo {
+  fill: none;
+  stroke: var(--accent, #5ec8ff);
+  stroke-width: 0.12;
+  opacity: 0.55;
+  animation: fd-loc-pulse 2.4s ease-in-out infinite;
+  transition:
+    opacity 180ms ease,
+    stroke-width 180ms ease;
+}
+
+.fd-location-pin:hover .fd-location-halo {
+  opacity: 1;
+  stroke-width: 0.20;
+}
+
+/* Location nameplate */
+.fd-location-card-bg {
+  fill: rgba(6, 17, 32, 0.90);
+  stroke: rgba(94, 200, 255, 0.35);
+  stroke-width: 0.05;
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease,
+    stroke-width 180ms ease;
+}
+
+.fd-location-pin:hover .fd-location-card-bg {
+  fill: rgba(8, 28, 48, 0.97);
+  stroke: #00f0ff;
+  stroke-width: 0.10;
+}
+
+/* Location text */
+.fd-loc-name {
+  fill: #ffffff;
+  transition: fill 180ms ease;
+}
+
+.fd-location-pin:hover .fd-loc-name {
+  fill: #00f0ff;
+}
+
+.fd-loc-state {
+  fill: rgba(175, 210, 245, 0.78);
+  transition: fill 180ms ease;
+}
+
+.fd-location-pin:hover .fd-loc-state {
+  fill: rgba(220, 245, 255, 0.95);
+}
+
+/* Continuous subtle location pulse */
+@keyframes fd-loc-pulse {
+
+  0%,
+  100% {
+    r: 0.7;
+    opacity: 0.35;
+  }
+
+  50% {
+    r: 1.65;
+    opacity: 0.12;
+  }
+}
+
+/* ============================================================
+   Plane Tear Transition — realistic twin-turbofan jet diagonal page tear.
+   Smooth, steady velocity across the screen with progressive 3D
+   curl flaps that reveal the underlying live dashboard.
+   No laser seam or residual cut highlight.
+   ============================================================ */
+.fd-tear-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  overflow: hidden;
+  perspective: 1400px;
+  background: transparent;
+}
+
+.fd-tear-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Flap base container */
+.fd-tear-flap {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity, filter;
+}
+
+.fd-tear-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px;
+  background: radial-gradient(ellipse at 50% 30%, #0c1830 0%, #060e1d 50%, #02050b 100%);
+  user-select: none;
+}
+
+/* Top-Left Flap: clip & steady smooth peel */
+.fd-tear-flap-top {
+  clip-path: url(#tear-clip-top);
+  transform-origin: 8% 12%;
+}
+
+.fd-tear-viewport.active .fd-tear-flap-top {
+  animation: tearFlapTop 2.2s cubic-bezier(0.25, 0.75, 0.25, 1) forwards;
+}
+
+/* Bottom-Right Flap: clip & steady smooth peel */
+.fd-tear-flap-bottom {
+  clip-path: url(#tear-clip-bottom);
+  transform-origin: 88% 92%;
+}
+
+.fd-tear-viewport.active .fd-tear-flap-bottom {
+  animation: tearFlapBottom 2.2s cubic-bezier(0.25, 0.75, 0.25, 1) forwards;
+}
+
+/* 3D Paper Curl Keyframes (Smooth, Consistent Velocity) */
+@keyframes tearFlapTop {
+  0% {
+    transform: translate3d(0, 0, 0) rotate3d(0, 0, 0, 0deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0));
+  }
+
+  15% {
+    transform: translate3d(-2vw, -1.8vh, 18px) rotate3d(-0.7, 1, 0.2, 8deg) skewX(-2deg);
+    opacity: 1;
+    filter: drop-shadow(6px 10px 20px rgba(0, 0, 0, 0.55));
+  }
+
+  45% {
+    transform: translate3d(-18vw, -15vh, 65px) rotate3d(-0.85, 1, 0.25, 26deg) skewX(-5deg);
+    opacity: 0.96;
+    filter: drop-shadow(16px 26px 40px rgba(0, 0, 0, 0.75));
+  }
+
+  75% {
+    transform: translate3d(-38vw, -32vh, 110px) rotate3d(-0.95, 1, 0.35, 42deg) skewX(-9deg);
+    opacity: 0.75;
+    filter: drop-shadow(30px 45px 55px rgba(0, 0, 0, 0.85));
+  }
+
+  100% {
+    transform: translate3d(-60vw, -50vh, 150px) rotate3d(-1, 1, 0.4, 56deg) skewX(-14deg);
+    opacity: 0;
+    filter: drop-shadow(40px 60px 70px rgba(0, 0, 0, 0.9));
+  }
+}
+
+@keyframes tearFlapBottom {
+  0% {
+    transform: translate3d(0, 0, 0) rotate3d(0, 0, 0, 0deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0));
+  }
+
+  15% {
+    transform: translate3d(2vw, 1.8vh, 18px) rotate3d(0.7, -1, -0.2, 8deg) skewX(2deg);
+    opacity: 1;
+    filter: drop-shadow(-6px -10px 20px rgba(0, 0, 0, 0.55));
+  }
+
+  45% {
+    transform: translate3d(18vw, 17vh, 65px) rotate3d(0.85, -1, -0.25, 25deg) skewX(5deg);
+    opacity: 0.96;
+    filter: drop-shadow(-16px -26px 40px rgba(0, 0, 0, 0.75));
+  }
+
+  75% {
+    transform: translate3d(36vw, 34vh, 110px) rotate3d(0.95, -1, -0.35, 40deg) skewX(8deg);
+    opacity: 0.75;
+    filter: drop-shadow(-30px -45px 55px rgba(0, 0, 0, 0.85));
+  }
+
+  100% {
+    transform: translate3d(58vw, 52vh, 150px) rotate3d(1, -1, -0.4, 54deg) skewX(12deg);
+    opacity: 0;
+    filter: drop-shadow(-40px -60px 70px rgba(0, 0, 0, 0.9));
+  }
+}
+
+/* Subtle, natural paper torn fiber edge (No artificial laser glow) */
+.fd-tear-edge-border {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: transparent;
+}
+
+.fd-tear-edge-border.top {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.fd-tear-edge-border.bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+/* Realistic Airliner Aircraft Wrapper & Steady Flight Keyframes */
+.fd-tear-aircraft-wrapper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 190px;
+  height: 125px;
+  z-index: 1005;
+  pointer-events: none;
+  transform: translate3d(-20vw, 94vh, 0) rotate(-28deg) scale(0.72);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.fd-tear-viewport.active .fd-tear-aircraft-wrapper {
+  animation: jetTakeoffFly 2.2s cubic-bezier(0.28, 0.45, 0.28, 0.98) forwards;
+}
+
+/* Steady, consistent speed cut across the whole page */
+@keyframes jetTakeoffFly {
+  0% {
+    transform: translate3d(-20vw, 94vh, 0) rotate(-26deg) scale(0.72);
+    opacity: 0;
+  }
+
+  5% {
+    opacity: 1;
+    transform: translate3d(-10vw, 87vh, 0) rotate(-27deg) scale(0.85);
+  }
+
+  25% {
+    transform: translate3d(20vw, 66vh, 0) rotate(-28deg) scale(0.98);
+    opacity: 1;
+  }
+
+  50% {
+    transform: translate3d(55vw, 42vh, 0) rotate(-28.5deg) scale(1.05);
+    opacity: 1;
+  }
+
+  75% {
+    transform: translate3d(90vw, 18vh, 0) rotate(-29deg) scale(1.1);
+    opacity: 1;
+  }
+
+  95% {
+    transform: translate3d(118vw, -2vh, 0) rotate(-29.5deg) scale(1.14);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: translate3d(128vw, -8vh, 0) rotate(-30deg) scale(1.16);
+    opacity: 0;
+  }
+}
+
+.fd-jet-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 20px rgba(94, 200, 255, 0.35));
+}
+
+/* Realistic Wingtip Navigation Lights */
+.fd-nav-light-red {
+  filter: drop-shadow(0 0 6px #ff0000) drop-shadow(0 0 12px #ff3333);
+}
+
+.fd-nav-light-green {
+  filter: drop-shadow(0 0 6px #00ff66) drop-shadow(0 0 12px #33ff88);
+}
+
+.fd-strobe-white {
+  animation: strobeFlash 0.85s infinite;
+}
+
+@keyframes strobeFlash {
+
+  0%,
+  85%,
+  100% {
+    opacity: 0.2;
+    r: 1.6;
+  }
+
+  90% {
+    opacity: 1;
+    r: 3.2;
+    filter: drop-shadow(0 0 10px #ffffff);
+  }
+}
+
+/* Nose Spark & Sonic Shock Halo */
+.fd-jet-spark {
+  filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 14px #00f0ff);
+  animation: sparkPulse 0.15s infinite alternate;
+}
+
+.fd-jet-spark-halo {
+  animation: haloExpand 0.5s infinite ease-out;
+}
+
+/* Aerodynamic Engine Vapor Contrails */
+.fd-contrail {
+  position: absolute;
+  top: 50%;
+  height: 3px;
+  width: 260px;
+  right: 125px;
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.8) 0%, rgba(94, 200, 255, 0.4) 40%, transparent 100%);
+  border-radius: 4px;
+  filter: blur(2.5px);
+  transform-origin: right center;
+  pointer-events: none;
+}
+
+.fd-contrail-left {
+  margin-top: -19px;
+}
+
+.fd-contrail-right {
+  margin-top: 19px;
+}
+
+/* Afterburner Jet Flame Pulse */
+.fd-jet-flame {
+  transform-origin: 38px 59px;
+  animation: jetFlamePulse 0.08s infinite alternate ease-in-out;
+  filter: drop-shadow(0 0 10px #00e5ff) drop-shadow(0 0 20px #ff6600);
+}
+
+@keyframes jetFlamePulse {
+  0% {
+    transform: scaleX(0.92) scaleY(0.9);
+    opacity: 0.88;
+  }
+
+  100% {
+    transform: scaleX(1.3) scaleY(1.15);
+    opacity: 1;
+  }
+}
+
+/* Nose Spark & Sonic Shock Halo */
+.fd-jet-spark {
+  filter: drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 16px #00f0ff);
+  animation: sparkPulse 0.12s infinite alternate;
+}
+
+@keyframes sparkPulse {
+  0% {
+    r: 4;
+    fill: #ffffff;
+  }
+
+  100% {
+    r: 6.5;
+    fill: #d4f7ff;
+  }
+}
+
+.fd-jet-spark-halo {
+  animation: haloExpand 0.4s infinite ease-out;
+}
+
+@keyframes haloExpand {
+  0% {
+    r: 6;
+    opacity: 0.9;
+  }
+
+  100% {
+    r: 18;
+    opacity: 0;
+  }
+}
+
+/* Trailing Vapor Contrails */
+.fd-contrail {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  width: 220px;
+  right: 88px;
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.85) 0%, rgba(94, 200, 255, 0.5) 45%, transparent 100%);
+  border-radius: 4px;
+  filter: blur(2px);
+  transform-origin: right center;
+  pointer-events: none;
+}
+
+.fd-contrail-left {
+  margin-top: -12px;
+}
+
+.fd-contrail-right {
+  margin-top: 8px;
+}
+
+/* Shockwave Ring at Cockpit */
+.fd-shockwave-ring {
+  position: absolute;
+  left: 70px;
+  top: 35px;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  border: 2px solid rgba(150, 230, 255, 0.7);
+  box-shadow: 0 0 15px rgba(0, 229, 255, 0.6);
+  opacity: 0;
+  animation: sonicShockRing 0.5s infinite ease-out;
+}
+
+@keyframes sonicShockRing {
+  0% {
+    transform: scale(0.4) rotate(-28deg);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: scale(2.2) rotate(-28deg);
+    opacity: 0;
+  }
+}
+
+/* Floating Paper Flecks & Sparks */
+.fd-tear-flecks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1003;
+}
+
+.fd-fleck {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px #5ec8ff;
+  opacity: 0;
+}
+
+.fd-tear-viewport.active .fd-fleck {
+  animation: fleckDisperse 1.2s ease-out forwards;
+}
+
+.fleck-0 {
+  left: 10%;
+  top: 82%;
+  animation-delay: 0.15s;
+}
+
+.fleck-1 {
+  left: 18%;
+  top: 76%;
+  animation-delay: 0.22s;
+}
+
+.fleck-2 {
+  left: 26%;
+  top: 69%;
+  animation-delay: 0.3s;
+}
+
+.fleck-3 {
+  left: 34%;
+  top: 63%;
+  animation-delay: 0.38s;
+}
+
+.fleck-4 {
+  left: 42%;
+  top: 57%;
+  animation-delay: 0.45s;
+}
+
+.fleck-5 {
+  left: 50%;
+  top: 51%;
+  animation-delay: 0.52s;
+}
+
+.fleck-6 {
+  left: 58%;
+  top: 45%;
+  animation-delay: 0.6s;
+}
+
+.fleck-7 {
+  left: 66%;
+  top: 39%;
+  animation-delay: 0.68s;
+}
+
+.fleck-8 {
+  left: 74%;
+  top: 33%;
+  animation-delay: 0.75s;
+}
+
+.fleck-9 {
+  left: 82%;
+  top: 27%;
+  animation-delay: 0.82s;
+}
+
+.fleck-10 {
+  left: 90%;
+  top: 21%;
+  animation-delay: 0.9s;
+}
+
+.fleck-11 {
+  left: 46%;
+  top: 53%;
+  animation-delay: 0.48s;
+}
+
+.fleck-12 {
+  left: 62%;
+  top: 42%;
+  animation-delay: 0.64s;
+}
+
+.fleck-13 {
+  left: 78%;
+  top: 30%;
+  animation-delay: 0.8s;
+}
+
+@keyframes fleckDisperse {
+  0% {
+    opacity: 1;
+    transform: scale(1) translate(0, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.2) translate(calc((var(--rnd, 1) - 0.5) * 80px), calc((var(--rnd, 1) - 0.5) * 80px));
+  }
+}
+
+/* Selected Location Pin Beacon on the Tearing Flaps */
+.fd-location-pin.selected .fd-location-dot {
+  fill: #00f0ff !important;
+  r: 0.75 !important;
+  filter: drop-shadow(0 0 6px #00f0ff);
+}
+
+.fd-location-pin.selected .fd-location-label {
+  fill: #ffffff !important;
+  font-weight: 700;
+  filter: drop-shadow(0 0 4px #00e5ff);
+}
+
+.fd-location-halo.beacon {
+  stroke: #00f0ff !important;
+  stroke-width: 0.22 !important;
+  animation: beaconPing 0.7s infinite ease-out !important;
+}
+
+@keyframes beaconPing {
+  0% {
+    r: 0.6;
+    opacity: 1;
+  }
+
+  100% {
+    r: 3.2;
+    opacity: 0;
+  }
+}
