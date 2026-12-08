@@ -1,5 +1,28 @@
 # AI-Based-Forecast-Bust-Detection-for-Medium-Range-Weather-Forecasts
 
+## Project overview
+
+This Engineering Design and Innovation project estimates the probability that a 24-hour ECMWF IFS rainfall forecast differs from ERA5 by more than 20 mm. The evaluated scope is Pune, Mumbai, Delhi, Chennai and Guwahati at forecast leads 1 to 7.
+
+A React/Vite frontend calls the FastAPI backend for current forecasts, historical replay, seven-day forecasts, a regional risk map, local SHAP explanations, ERA5 verification history and model benchmarks. Forecast views share the selected cycle. Model inference uses the frozen local bundle; the frontend bundles its weather imagery for offline use.
+
+Open-Meteo provides initialized ECMWF IFS HRES deterministic forecasts through its Single Runs API and ECMWF ERA5 precipitation through its historical API. The pipeline retains cycle initialization, lead and matched UTC accumulation windows. ERA5 is gridded reanalysis. The model uses forecast-derived rainfall and atmospheric summaries plus lead and calendar features, with chronological partitions and separate validation blocks for model selection, calibration and threshold selection.
+
+### Held-out evaluation
+
+The frozen October to December 2025 holdout contains 3,220 rows across 92 cycles, with 49 verified busts. At the approved probability threshold of 0.20, the calibrated classifier found 17 busts, missed 32, and raised 20 false positives.
+
+| Metric | Held-out result |
+| --- | ---: |
+| Precision | 45.9% |
+| Recall | 34.7% |
+| F1 | 0.395 |
+| Average precision | 0.410 |
+| ROC AUC | 0.967 |
+| Brier score, calibrated / raw | 0.01140 / 0.04391 |
+
+The rare positive class makes overall accuracy a poor summary of performance. The experimental XGBoost correction reduced rainfall MAE from 1.783 to 1.723 mm on this holdout. The release API serves the classifier. See [the frozen evaluation](models/genuine-ifs-era5-v1/evaluation.json), [demo guide](DEMO_GUIDE.md), and [technical notes](TECHNICAL_NOTES.md).
+
 ## Genuine historical rainfall dataset
 
 From the repository root, run these commands with the project's Python dependencies available.
@@ -60,3 +83,16 @@ Open [the frontend](http://127.0.0.1:4173), [API readiness](http://127.0.0.1:800
 The evaluated scope is five cities and leads 1–7. The weather summaries cover 24-hour forecast windows. ERA5 is gridded reanalysis, and current forecasts cannot yet be verified against ERA5 in the app. Holdout busts are sparse, especially by city and lead. This is a demonstration and evaluation system.
 
 For regression checks, install `pytest`, `httpx` and `requests` in the same environment, keep the backend running on port 8000, then run `python -B -m pytest -q -p no:cacheprovider` at the root and `node --test tests/forecast-cycle.test.mjs` in `frontend/`. The optional legacy GRIB smoke test skips when its local sample or decoder is unavailable.
+
+
+## Restore the local release backup
+
+Extract the release ZIP into a new directory and use the extracted folder as the project root. PowerShell example, run from the original project root:
+
+```powershell
+$archive = Get-ChildItem ./artifacts/releases/forecast-bust-release-*.zip | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Expand-Archive -LiteralPath $archive.FullName -DestinationPath ./edi-release-restored
+cd ./edi-release-restored
+```
+
+The ZIP already contains the approved model bundle, forecast and reference caches, the Parquet dataset and manifest, and bundled weather assets. Install Python and Node dependencies using the startup commands above, then start in offline mode and check readiness. The ZIP includes `RELEASE_MANIFEST.json` with the source commit and SHA-256 digests. Dependency installation on a new machine needs package registry access or a populated local package cache. Live mode additionally needs provider access or a usable locally retrieved current cycle. A ZIP SHA-256 sidecar sits beside the backup.
