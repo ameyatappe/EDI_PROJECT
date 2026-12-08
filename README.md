@@ -24,3 +24,39 @@ python -B scripts/test_genuine_forecast.py -v
 `models/genuine-ifs-era5-v1/` holds the evaluated bundle. `genuine_forecast.py` defines the ordered feature contract, forecast-only transformation, and local inference loader. The classifier predicts whether the 24-hour absolute rainfall error relative to ERA5 exceeds 20 mm. The signed-error regressor uses ERA5 minus forecast. Keep the bundle's frozen probability threshold and its validation-fitted calibration together with the classifier.
 
 See the [backend API guide](backend/README.md) for startup, offline replay, and frontend integration.
+
+## Release startup and demonstration
+
+Use Python 3.14 and Node 24 with npm 11 for the validated setup. From the repository root, install the dependencies on a fresh environment:
+
+```powershell
+python -m pip install -r requirements.txt "scikit-learn==1.9.0" "xgboost==3.4.1" "joblib==1.5.3"
+```
+
+The approved `models/genuine-ifs-era5-v1/` bundle is tracked in Git. Restore the existing Phase 2B `data_processed/genuine_open_meteo/` snapshot into the checkout. Offline startup requires `cache/forecast/2025-11-01_2025-11-01.json`. The second demo requires `cache/forecast/2025-10-15_2025-10-15.json`. History requires `forecast_era5_daily.parquet` (SHA-256 `a8f5bf1c583b1da173b44c9ba7e5ba321d47436e0ef4c3fed3e55e075703c8c9`). Restore the complete forecast and reference caches and `dataset_manifest.json` to reproduce the historical checks. The Git checkout alone lacks these assets. Preserve the approved snapshot to reproduce the verified results.
+
+Start the backend from the repository root in one terminal:
+
+```powershell
+$env:FORECAST_MODE = "offline" # Use "live" for current IFS cycles
+python -B -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview -- --host 127.0.0.1
+```
+
+Open [the frontend](http://127.0.0.1:4173), [API readiness](http://127.0.0.1:8000/api/health), or [API documentation](http://127.0.0.1:8000/docs). For development, `npm.cmd run dev` serves [localhost:5173](http://localhost:5173). Use these local startup commands for the validated release.
+
+- In **Historical Replay**, select Guwahati, 1 November 2025, lead 1. IFS forecasts 72.8 mm and ERA5 verifies 39.2 mm. The signed error is −33.6 mm, with a calibrated bust probability of 52.8%. The forecast displays the heavy-rain background.
+- Select Mumbai, 15 October 2025, lead 1. IFS and ERA5 both give 0.2 mm. History records zero error and no verified bust.
+- In **Live Forecast**, check the displayed UTC initialization and freshness. This mode requires the free Open-Meteo provider or a usable current cache. A stale fallback is labeled. Without a usable cycle the API reports unavailability. Keep `current_cache/` if a previously retrieved cycle needs to be available as a fallback.
+
+The evaluated scope is five cities and leads 1–7. The weather summaries cover 24-hour forecast windows. ERA5 is gridded reanalysis, and current forecasts cannot yet be verified against ERA5 in the app. Holdout busts are sparse, especially by city and lead. This is a demonstration and evaluation system.
+
+For regression checks, install `pytest`, `httpx` and `requests` in the same environment, keep the backend running on port 8000, then run `python -B -m pytest -q -p no:cacheprovider` at the root and `node --test tests/forecast-cycle.test.mjs` in `frontend/`. The optional legacy GRIB smoke test skips when its local sample or decoder is unavailable.

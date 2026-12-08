@@ -22,7 +22,7 @@ from scripts.preprocess_historical import city_responses, hourly_values
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "models" / "genuine-ifs-era5-v1"
 VERSION = "genuine-ifs-era5-v1"
-REPLAY_DATE = date(2025, 10, 15)
+REPLAY_DATE = date(2025, 11, 1)
 SOURCE = "Open-Meteo Single Runs API / ECMWF IFS HRES (ecmwf_ifs)"
 REFERENCE = "ECMWF ERA5 gridded reanalysis via Open-Meteo"
 SCOPE = "EDI demonstration for five evaluated cities and leads 1–7"

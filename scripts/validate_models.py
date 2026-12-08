@@ -459,7 +459,7 @@ def main():
         "validation_type": "non_destructive",
         "internal_holdout": internal,
         "unseen_period_oos": oos,
-        "model_directory": str(MODEL_DIR),
+        "model_directory": MODEL_DIR.relative_to(ROOT).as_posix(),
         "model_artifacts_modified": False,
     }
 

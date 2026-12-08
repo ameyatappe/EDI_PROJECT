@@ -153,7 +153,8 @@ class GenuineBackendTests(unittest.TestCase):
                                         for r in fallback["results"]))
                     self.assertTrue(all(r["data_origin"]["freshness"] == "stale"
                                         for r in fallback["results"]))
-                    self.assertEqual(client.get("/api/dashboard?init=2025-10-14").status_code, 503)
+                    missing_cycle = REPLAY_DATE - timedelta(days=1)
+                    self.assertEqual(client.get(f"/api/dashboard?init={missing_cycle}").status_code, 503)
             with patch("backend.services.genuine.urlopen") as upstream:
                 handle = upstream.return_value.__enter__.return_value
                 handle.read.return_value = json.dumps(real_payload).encode()

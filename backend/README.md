@@ -6,7 +6,7 @@ From the project root, start the backend with:
 python -B -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open Swagger at `http://127.0.0.1:8000/docs` or use `/openapi.json` for request and response schemas. The default is offline replay of the genuine 2025-10-15 00:00 UTC cycle. The existing Phase 2B forecast cache and Parquet file under `data_processed/genuine_open_meteo/` supply replay and history. Startup checks the model bundle and the historical dataset digest. Model inference, replay, and history perform no database writes.
+Open Swagger at `http://127.0.0.1:8000/docs` or use `/openapi.json` for request and response schemas. The default is offline replay of the genuine 2025-11-01 00:00 UTC cycle. The existing Phase 2B forecast cache and Parquet file under `data_processed/genuine_open_meteo/` supply replay and history. Startup checks the model bundle and the historical dataset digest. Model inference, replay, and history perform no database writes.
 
 For current forecasts, start a new process with `$env:FORECAST_MODE = "live"`. The service selects a recent explicitly initialized 00:00 UTC cycle. Without an explicit date it uses an eight-hour publication buffer. The chosen initialization and valid windows are included in every response. A live response may use the 15-minute cache or a marked stale fallback for the requested cycle. When the date is omitted, it may also use one of the previous two cached cycles after upstream failure. Replay always reads the Phase 2B archive and accepts only dates present there.
 
@@ -77,4 +77,4 @@ Validation errors return HTTP 422 with `detail:[{loc,msg,type}]`. Unavailable fo
 
 An uncached replay date returns HTTP 404. Missing genuine assets or unavailable current data without a usable current cache return HTTP 503. The experimental regressor is stored in the bundle and omitted from the forecast API response.
 
-The original SIH demo routes are opt-in through `$env:ENABLE_LEGACY_DEMO = "1"`. Their URLs are prefixed by `/legacy` and their responses carry `X-Forecast-Data-Scope: legacy-synthetic-demo`. The old browser client needs the Phase 5 migration to use the genuine API request schema.
+The original SIH demo routes are opt-in through `$env:ENABLE_LEGACY_DEMO = "1"`. Their URLs are prefixed by `/legacy` and their responses carry `X-Forecast-Data-Scope: legacy-synthetic-demo`. The release frontend uses the genuine API routes.

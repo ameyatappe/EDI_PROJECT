@@ -86,6 +86,6 @@
       "r2": 0.9580920762771415
     }
   },
-  "model_directory": "C:\\Users\\Jayesh Vishwakarma\\Desktop\\Hackathon\\SIH (Smart India Hackathon)\\Project Model\\Level 2 Forecast Bust Detection Backend + Frontend + Database\\backend\\models",
+  "model_directory": "backend/models",
   "model_artifacts_modified": false
 }
