@@ -1,511 +1,79 @@
-import React, { useEffect, useState } from "react";
-import Gauge from "../components/Gauge";
-import {
-  LEAD_DAYS,
-  getRegion,
-  getDay,
-  riskTier,
-} from "../data";
-import {
-  predictWeather,
-  buildPredictionInput,
-} from "../api";
+import React from "react";
+import { api } from "../api";
+import LeadTimeGraph from "../components/LeadTimeGraph";
+import { CitySelect, Cycle, Panel, Resource, Risk, Title, number, percentage, utc, useResource } from "../components/ForecastUI";
 
-/* ============================================================
-   Bust Detection page
+const labels = {
+  lead_day: ["Forecast lead", "days"], valid_month: ["Valid month", ""], valid_day_of_year: ["Valid day of year", ""],
+  forecast_rainfall_mm: ["Forecast rainfall", "mm"], forecast_temperature_mean_c: ["Mean temperature", "°C"],
+  forecast_temperature_min_c: ["Minimum temperature", "°C"], forecast_temperature_max_c: ["Maximum temperature", "°C"],
+  forecast_humidity_mean_pct: ["Mean relative humidity", "%"], forecast_msl_pressure_mean_hpa: ["Mean sea-level pressure", "hPa"],
+  forecast_wind_mean_ms: ["Mean wind speed", "m/s"], forecast_wind_max_ms: ["Maximum wind speed", "m/s"],
+  forecast_cloud_mean_pct: ["Mean cloud cover", "%"],
+};
 
-   REAL ML INTEGRATION:
-   - Uses the existing frontend forecast data as model inputs
-   - Sends the 8 required features to FastAPI
-   - Receives bust probability from XGBoost classifier
-   - Receives expected error from XGBoost regressor
-   - Displays the real backend result in the existing UI
-
-   The score breakdown remains a UI interpretation of the
-   available input/output values and is NOT presented as
-   additional model output.
-   ============================================================ */
-
-export default function BustDetection({ regionId }) {
-  const [day, setDay] = useState(1);
-  const [prediction, setPrediction] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  /* Reset to Day 1 whenever the monitored location changes */
-  useEffect(() => {
-    setDay(1);
-  }, [regionId]);
-
-  const region = getRegion(regionId);
-  const demoDay = getDay(regionId, day);
-
-  /* ==========================================================
-     REAL XGBOOST PREDICTION
-     ========================================================== */
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadPrediction() {
-      setLoading(true);
-      setError(null);
-
-      // Prevent displaying the previous day's result while
-      // the new day's prediction is being calculated.
-      setPrediction(null);
-
-      try {
-        const input = buildPredictionInput(
-          region,
-          demoDay,
-          day
-        );
-
-        console.log(
-          `Running XGBoost prediction: ${region.name}, Day ${day}`,
-          input
-        );
-
-        const result = await predictWeather(input);
-
-        if (!cancelled) {
-          setPrediction(result);
-
-          console.log(
-            `XGBoost result: ${region.name}, Day ${day}`,
-            result
-          );
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error("Prediction failed:", err);
-          setError(err.message || "Prediction request failed");
-          setPrediction(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+function Explain({ row }) {
+  const init = row.forecast_init_utc.slice(0, 10);
+  const mode = row.data_origin.mode === "historical_replay" ? "replay" : "current";
+  const state = useResource(`explain/${row.city}/${init}/${row.lead_day}/${mode}`,
+    (signal) => api.explain(row.city, init, row.lead_day, mode, signal));
+  return <Resource state={state} label="Model explanation">{({ prediction, explanation: x }) => {
+    if (prediction.forecast_init_utc !== row.forecast_init_utc || prediction.lead_day !== row.lead_day) {
+      return <div className="state error" role="alert">The explanation belongs to a different forecast selection.</div>;
     }
-
-    loadPrediction();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [regionId, day]);
-
-  /* ==========================================================
-     REAL MODEL OUTPUT
-     ========================================================== */
-
-  const bustProbability = prediction
-    ? Math.round(
-        Number(prediction.bust_probability || 0) * 100
-      )
-    : 0;
-
-  const estimatedError = prediction
-    ? Number(prediction.estimated_error_mm || 0).toFixed(1)
-    : "—";
-
-  const isBust = prediction?.is_bust ?? false;
-
-  const riskLevel = prediction?.risk_level || "NORMAL";
-
-  const tier = riskTier(bustProbability);
-
-  /* ==========================================================
-     SCORE BREAKDOWN
-
-     These are visual indicators based on the current input
-     and real ML probability. They are NOT direct XGBoost
-     feature-importance values.
-     ========================================================== */
-
-  const spreadScore = Math.min(
-    100,
-    Math.round(Number(demoDay.spread || 0) * 14)
-  );
-
-  const regimeScore = Math.min(
-    100,
-    Math.round(
-      bustProbability * 0.6 +
-        (
-          demoDay.regime.id === "cyclonic" ||
-          demoDay.regime.id === "break-monsoon"
-            ? 18
-            : 0
-        )
-    )
-  );
-
-  const historyScore = Math.min(
-    100,
-    Math.round(
-      bustProbability * 0.8 +
-        (day > 6 ? 10 : 0)
-    )
-  );
-
-  const rows = [
-    {
-      label: "Ensemble spread",
-      val: spreadScore,
-      color: "var(--info)",
-    },
-    {
-      label: "Regime instability",
-      val: regimeScore,
-      color: "var(--violet)",
-    },
-    {
-      label: "Historical error at this lead time",
-      val: historyScore,
-      color: "var(--warn)",
-    },
-  ];
-
-  return (
-    <div className="content">
-
-      {/* ======================================================
-          HEADER
-          ====================================================== */}
-
-      <div className="hero">
-        <div>
-          <div className="hero-loc">
-            BUST DETECTION
-          </div>
-
-          <h1 className="hero-name">
-            {region.name} · Day {day}
-          </h1>
-
-          <div className="hero-meta">
-            Forecast-bust probability from the XGBoost classifier
-          </div>
+    const max = Math.max(...x.features.map(({ contribution }) => Math.abs(contribution)), 0.001);
+    const global = Object.entries(x.global_importance).sort((a, b) => b[1] - a[1]);
+    const globalMax = Math.max(...global.map(([, value]) => value), 0.001);
+    return <>
+      <Panel title={`Local explanation · Day ${row.lead_day}`} subtitle="LinearSHAP · Raw model log-odds before calibration">
+        <div className="explain-lede">
+          <p>Positive contributions raise the model score. Negative contributions lower it, relative to the training feature mean.</p>
+          <dl className="inline-facts"><div><dt>Base value</dt><dd>{number(x.base_value, 3)}</dd></div>
+            <div><dt>Raw model score</dt><dd>{number(x.raw_model_output, 3)}</dd></div></dl>
         </div>
+        <div className="table-wrap"><table className="shap-table"><thead><tr><th>Feature</th><th>Forecast value</th><th>Signed contribution</th><th><span className="sr-only">Contribution magnitude</span></th></tr></thead>
+          <tbody>{x.features.map(({ name, value, contribution }) => {
+            const [label, unit] = labels[name] || [name, ""];
+            return <tr key={name}><th scope="row">{label}</th><td>{number(value, 2)} {unit}</td><td>{contribution > 0 ? "+" : ""}{number(contribution, 3)}</td>
+              <td className="diverging-cell"><div className="diverging" aria-hidden="true"><span style={{
+                width: `${Math.abs(contribution) / max * 50}%`,
+                [contribution < 0 ? "right" : "left"]: "50%",
+              }} className={contribution < 0 ? "negative" : "positive"} /></div></td></tr>;
+          })}</tbody></table></div>
+      </Panel>
+      <Panel title="Global feature importance" subtitle="Mean absolute contribution on the raw model log-odds scale.">
+        <ol className="importance">{global.map(([name, value]) => <li key={name}>
+          <span>{labels[name]?.[0] || name}</span><span className="importance-track" aria-hidden="true"><i style={{ width: `${value / globalMax * 100}%` }} /></span><strong>{number(value, 3)}</strong>
+        </li>)}</ol>
+      </Panel>
+    </>;
+  }}</Resource>;
+}
 
-        {/* Lead-time selector */}
-        <div className="tab-row">
-          {LEAD_DAYS.map((dd) => (
-            <button
-              key={dd}
-              className={dd === day ? "active" : ""}
-              onClick={() => setDay(dd)}
-            >
-              Day {dd}
-            </button>
-          ))}
+export default function BustDetection({ city, cities, lead, setCity, setLead }) {
+  const forecast = useResource(`forecast/${city}`, (signal) => api.forecast(city, signal));
+  return <>
+    <Title title="AI forecast analysis" description="Explore seven-day rainfall, calibrated bust risk, and the model’s explanation.">
+      <CitySelect city={city} cities={cities} onChange={setCity} />
+    </Title>
+    <Resource state={forecast} label="Seven-day forecast">{({ results: rows }) => {
+      if (!rows.length) return <div className="state">No forecasts are available for this city.</div>;
+      const selected = rows.find((row) => row.lead_day === lead);
+      return <>
+        <Cycle record={rows[0]} />
+        <div className="two-col">
+          <Panel title="Daily forecast rainfall" subtitle="24-hour accumulation · mm"><LeadTimeGraph metric="forecast_rainfall_mm" rows={rows} lead={lead} onSelect={setLead} /></Panel>
+          <Panel title="Calibrated bust probability" subtitle="Probability of an absolute 24-hour error above 20 mm relative to ERA5"><LeadTimeGraph metric="bust_probability" rows={rows} lead={lead} onSelect={setLead} /></Panel>
         </div>
-      </div>
-
-      {/* ======================================================
-          LOADING
-          ====================================================== */}
-
-      {loading && (
-        <div
-          className="panel"
-          style={{ marginBottom: 14 }}
-        >
-          <div className="panel-body">
-            Running XGBoost prediction for{" "}
-            {region.name}, Day {day}...
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================
-          ERROR
-          ====================================================== */}
-
-      {error && (
-        <div
-          className="panel"
-          style={{
-            marginBottom: 14,
-            borderColor: "var(--bad)",
-          }}
-        >
-          <div className="panel-body">
-            <b>Prediction error:</b> {error}
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================
-          MAIN GRID
-          ====================================================== */}
-
-      <div className="grid">
-
-        {/* ====================================================
-            LEFT — BUST PROBABILITY
-            ==================================================== */}
-
-        <div className="panel">
-          <div className="panel-head">
-
-            <span className="panel-title">
-              BUST PROBABILITY — GAUGE SWEEP
-            </span>
-
-            <span className={`chip chip-${tier}`}>
-              {loading
-                ? "CALCULATING"
-                : prediction
-                  ? riskLevel
-                  : "WAITING"}
-            </span>
-
-          </div>
-
-          <div
-            className="panel-body flex"
-            style={{
-              flexDirection: "column",
-              alignItems: "center",
-              paddingTop: 6,
-            }}
-          >
-
-            {/* REAL ML PROBABILITY */}
-            <Gauge
-              value={bustProbability}
-              size={300}
-              showReadout
-              condition={demoDay.condition}
-              isSunny={
-                region.weather === "clear-day" ||
-                demoDay.condition === "clear-day"
-              }
-            />
-
-            <div className="gauge-caption">
-              {region.name} · {demoDay.regime.label} · lead time Day {day}
-            </div>
-
-            {/* SCORE BREAKDOWN */}
-            <div
-              className="w100 mt14"
-              style={{ maxWidth: 520 }}
-            >
-
-              <div
-                className="panel-title mt14"
-                style={{ marginBottom: 6 }}
-              >
-                SCORE BREAKDOWN
-              </div>
-
-              {rows.map((r) => (
-                <div
-                  className="bar-row"
-                  key={r.label}
-                >
-
-                  <div className="br-label">
-                    {r.label}
-                  </div>
-
-                  <div className="br-track">
-                    <div
-                      className="br-fill"
-                      style={{
-                        width: `${r.val}%`,
-                        background: r.color,
-                      }}
-                    />
-                  </div>
-
-                  <div className="br-val">
-                    {r.val}
-                  </div>
-
-                </div>
-              ))}
-
-            </div>
-
-          </div>
-        </div>
-
-        {/* ====================================================
-            RIGHT — EXPLAINABILITY
-            ==================================================== */}
-
-        <div className="panel">
-
-          <div className="panel-head">
-            <span className="panel-title">
-              EXPLAINABILITY
-            </span>
-          </div>
-
-          <div className="panel-body">
-
-            {/* REAL MODEL SUMMARY */}
-            <div
-              className="hero-note w100"
-              style={{ maxWidth: "none" }}
-            >
-              {prediction ? (
-                <>
-                  <b>
-                    {bustProbability}% bust probability
-                  </b>{" "}
-                  for {region.name} on Day {day}. The model
-                  estimates an expected forecast error of{" "}
-                  <b>{estimatedError} mm</b>.
-                </>
-              ) : loading ? (
-                "Running the XGBoost model..."
-              ) : (
-                "Waiting for the XGBoost prediction..."
-              )}
-            </div>
-
-            {/* MODEL RESULT */}
-            <div
-              className="panel-title mt14"
-              style={{ marginBottom: 6 }}
-            >
-              MODEL RESULT
-            </div>
-
-            <div
-              className="flex between mt8"
-              style={{ gap: 10 }}
-            >
-
-              {/* Expected error */}
-              <div
-                className="mini-card panel"
-                style={{
-                  flex: 1,
-                  padding: 12,
-                }}
-              >
-
-                <div
-                  className="big-stat"
-                  style={{ fontSize: 22 }}
-                >
-                  {estimatedError}
-                </div>
-
-                <div className="big-stat-label">
-                  Estimated error (mm)
-                </div>
-
-              </div>
-
-              {/* Classification */}
-              <div
-                className="mini-card panel"
-                style={{
-                  flex: 1,
-                  padding: 12,
-                }}
-              >
-
-                <div
-                  className="big-stat"
-                  style={{ fontSize: 22 }}
-                >
-                  {prediction
-                    ? isBust
-                      ? "BUST"
-                      : "OK"
-                    : "—"}
-                </div>
-
-                <div className="big-stat-label">
-                  Model classification
-                </div>
-
-              </div>
-
-            </div>
-
-            {/* RAINFALL INPUT */}
-            <div
-              className="panel-title mt14"
-              style={{ marginBottom: 6 }}
-            >
-              RAINFALL — INPUT DATA
-            </div>
-
-            <div
-              className="flex between"
-              style={{ gap: 10 }}
-            >
-
-              {/* Forecast rainfall */}
-              <div
-                className="mini-card panel"
-                style={{
-                  flex: 1,
-                  padding: 12,
-                }}
-              >
-
-                <div
-                  className="big-stat"
-                  style={{ fontSize: 22 }}
-                >
-                  {demoDay.rainRaw} mm
-                </div>
-
-                <div className="big-stat-label">
-                  Forecast rainfall
-                </div>
-
-              </div>
-
-              {/* Ensemble spread */}
-              <div
-                className="mini-card panel"
-                style={{
-                  flex: 1,
-                  padding: 12,
-                }}
-              >
-
-                <div
-                  className="big-stat"
-                  style={{ fontSize: 22 }}
-                >
-                  {demoDay.spread} mm
-                </div>
-
-                <div className="big-stat-label">
-                  Ensemble spread
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-        </div>
-
-      </div>
-
-      {/* ======================================================
-          FOOTER
-          ====================================================== */}
-
-      <div className="foot-note">
-        Prediction is served by the trained XGBoost classifier
-        and expected-error regressor through the FastAPI backend.
-      </div>
-
-    </div>
-  );
+        <Panel title="Daily forecast details" subtitle="Choose a lead to view its local explanation.">
+          <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Valid through</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th></tr></thead>
+            <tbody>{rows.map((row) => <tr key={row.lead_day} className={row.lead_day === lead ? "row-selected" : undefined}>
+              <th scope="row"><button className="text-button" aria-pressed={row.lead_day === lead} onClick={() => setLead(row.lead_day)}>Day {row.lead_day}</button></th>
+              <td>{utc(row.forecast_valid_utc)}</td><td>{number(row.forecast_rainfall_mm)} mm</td><td>{percentage(row.bust_probability)}</td><td><Risk row={row} /></td>
+            </tr>)}</tbody></table></div>
+        </Panel>
+        {selected && <Explain row={selected} />}
+      </>;
+    }}</Resource>
+  </>;
 }

@@ -1,172 +1,72 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { checkHealth, getLocationRisks, buildPredictionInput } from "./api";
-import "./styles.css";
-import "./weather-bg.css";
-import { REGIONS, getRegion, getDay } from "./data";
-import WeatherAudio from "./weather-audio";
-import IntroAnimation from "./components/IntroAnimation";
-import LocationPicker from "./components/LocationPicker";
-import PlaneTearTransition from "./components/PlaneTearTransition";
-import WeatherBackground from "./components/WeatherBackground";
-import Sidebar from "./components/Sidebar";
-import TopNav from "./components/TopNav";
+import React, { useEffect, useState } from "react";
+import { api } from "./api";
+import { useResource } from "./components/ForecastUI";
 import Dashboard from "./pages/Dashboard";
+import RiskMap from "./pages/RiskMap";
 import BustDetection from "./pages/BustDetection";
-import Regime from "./pages/Regime";
-import Ensemble from "./pages/Ensemble";
 import History from "./pages/History";
+import Performance from "./pages/Performance";
+import "./operations.css";
 
-/* ============================================================
-   Weather -> visual theme mapping.
-   The dashboard's colors, panels, typography and background all
-   derive from one of 3 dynamic themes (plus a "night" variant of
-   the dark theme for after-dark clear skies):
-     "sunny"   -> bright clean light theme  (clear-day)
-     "monsoon" -> deep-blue dynamic rain theme (rain, storm)
-     "cloudy"  -> muted grey-blue professional theme (cloudy)
-     "night"   -> dark starry variant of monsoon (clear-night)
-   ============================================================ */
-const WEATHER_THEME = {
-  "clear-day": "sunny",
-  "clear-night": "night",
-  cloudy: "cloudy",
-  rain: "monsoon",
-  storm: "monsoon",
-};
+const pages = [
+  ["overview", "Overview", "◫", Dashboard],
+  ["map", "Regional Risk Map", "⌖", RiskMap],
+  ["forecast", "AI Forecast Analysis", "≋", BustDetection],
+  ["history", "Historical Analysis", "↶", History],
+  ["performance", "Model Performance", "▥", Performance],
+];
 
-/* ============================================================
-   App shell.
+function activePage() {
+  const name = window.location.hash.replace(/^#\//, "");
+  return pages.some(([key]) => key === name) ? name : "overview";
+}
 
-   Opening flow (stage):
-     "video"           -> real Earth video intro (ForSURE brand)
-     "location"        -> monochromatic India map with state borders
-     "plane-tear"      -> supersonic airliner takes off and smoothly
-                          slices through the page with no seam highlight
-     "app"             -> normal dashboard with weather-reactive UI
-   ============================================================ */
 export default function App() {
-  const [stage, setStage] = useState("video");
-  const [regionId, setRegionId] = useState(REGIONS[0].id);
-  const [activePage, setActivePage] = useState("dashboard");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [audioOn, setAudioOn] = useState(false);
-  const [locationRisks, setLocationRisks] = useState({});
-
-useEffect(() => {
-  checkHealth()
-    .then((data) => {
-      console.log("Backend connected:", data);
-
-      const points = REGIONS.map((region) => {
-        const dayData = getDay(region.id, 1);
-
-        return buildPredictionInput(
-          region,
-          dayData,
-          1
-        );
-      });
-
-      return getLocationRisks(points);
-    })
-    .then((data) => {
-      const riskMap = {};
-
-      data.results.forEach((result) => {
-        const key = `${result.latitude.toFixed(4)},${result.longitude.toFixed(4)}`;
-        riskMap[key] = result;
-      });
-
-      setLocationRisks(riskMap);
-
-      console.log("Real ML location risks:", data.results);
-    })
-    .catch((error) => {
-      console.error("Backend connection / location risk failed:", error);
-    });
-}, []);
-
-  const region = getRegion(regionId);
-  const theme = WEATHER_THEME[region.weather] || "monsoon";
-  const day1 = getDay(regionId, 1);
-  const rainMm = day1?.rainCorrected || (region.weather === "storm" ? 65 : region.weather === "rain" ? 32 : 0);
-  const bustProbability = day1?.bustProbability ?? 30;
-  const rainIntensity = region.weather === "storm" ? 1.5 : (bustProbability > 45 ? 0.6 : Math.max(0.5, rainMm / 28));
-
-  const handleSelectRegion = useCallback((id) => setRegionId(id), []);
-  const handleNavigate = useCallback((page) => setActivePage(page), []);
-  const handleToggleAudio = useCallback(() => setAudioOn(WeatherAudio.toggle()), []);
-
-  const handleVideoDone = useCallback(() => setStage("location"), []);
-  const handlePickLocation = useCallback((id) => {
-    setRegionId(id);
-    setStage("plane-tear");
-  }, []);
-  const handleTearComplete = useCallback(() => {
-    setStage("app");
-  }, []);
-
-  const dashboardMounted = stage === "plane-tear" || stage === "app";
-
-  /* Sync weather audio ambience with rainfall heaviness & thunder ducking */
+  const [page, setPage] = useState(activePage);
+  const [city, setCity] = useState("Pune");
+  const [lead, setLead] = useState(1);
+  const health = useResource("health", api.health);
+  const model = useResource("model", api.model);
   useEffect(() => {
-    if (dashboardMounted) WeatherAudio.setWeather(region.weather, rainIntensity);
-  }, [region.weather, rainIntensity, dashboardMounted]);
+    const listener = () => setPage(activePage());
+    window.addEventListener("hashchange", listener);
+    return () => window.removeEventListener("hashchange", listener);
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [page]);
+  const pageInfo = pages.find(([key]) => key === page);
+  const Page = pageInfo[3];
 
-  let Page;
-  switch (activePage) {
-    case "bust":
-      Page = <BustDetection regionId={regionId} />;
-      break;
-    case "regime":
-      Page = <Regime regionId={regionId} />;
-      break;
-    case "ensemble":
-      Page = <Ensemble regionId={regionId} />;
-      break;
-    case "history":
-      Page = <History regionId={regionId} />;
-      break;
-    default:
-      Page = <Dashboard regionId={regionId} onNavigate={handleNavigate} onSelectRegion={handleSelectRegion} />;
+  function navigate(next, nextCity, nextLead) {
+    if (nextCity) setCity(nextCity);
+    if (nextLead) setLead(nextLead);
+    window.location.hash = `/${next}`;
+    setPage(next);
   }
 
-  return (
-    <div className="fd-app" data-weather={region.weather} data-theme={theme}>
-      {dashboardMounted && (
-        <>
-          <WeatherBackground
-            weather={region.weather}
-            rainMm={rainMm}
-            bustProbability={bustProbability}
-          />
-          <div className={`app-shell${sidebarOpen ? " sidebar-visible" : " sidebar-hidden"}`}>
-            <Sidebar
-              selectedId={regionId}
-              onSelect={handleSelectRegion}
-              open={sidebarOpen}
-              onToggle={() => setSidebarOpen((v) => !v)}
-              locationRisks={locationRisks}
-            />
-            <div className="main">
-              <TopNav
-                activePage={activePage}
-                onNavigate={handleNavigate}
-                sidebarOpen={sidebarOpen}
-                onToggleSidebar={() => setSidebarOpen((v) => !v)}
-                audioOn={audioOn}
-                onToggleAudio={handleToggleAudio}
-              />
-              {Page}
-            </div>
-          </div>
-        </>
-      )}
-      {stage === "video" && <IntroAnimation onFinish={handleVideoDone} />}
-      <LocationPicker show={stage === "location"} onPick={handlePickLocation} />
-      {stage === "plane-tear" && (
-        <PlaneTearTransition selectedId={regionId} onComplete={handleTearComplete} />
-      )}
-    </div>
-  );
+  return <div className="shell">
+    <a className="skip" href="#main" onClick={(event) => {
+      event.preventDefault(); document.getElementById("main").focus();
+    }}>Skip to content</a>
+    <aside className="sidebar">
+      <a className="brand" href="#/overview"><span className="brand-mark" aria-hidden="true">F</span><span>ForSURE<small>Forecast intelligence</small></span></a>
+      <nav aria-label="Main navigation">
+        {pages.map(([key, name, icon]) => <a key={key} href={`#/${key}`} aria-current={page === key ? "page" : undefined}>
+          <span className="nav-icon" aria-hidden="true">{icon}</span>{name}</a>)}
+      </nav>
+      <div className="sidebar-note"><strong>EDI research demonstration</strong><span>Five evaluated cities · Days 1–7</span></div>
+    </aside>
+    <main id="main" tabIndex={-1}>
+      <header className="topbar"><span>Forecast Bust Detection</span><div className="system">
+        <span className={`pill ${health.error ? "caution" : health.data ? "ready" : "unknown"}`}><i aria-hidden="true" />
+          {health.error ? "Backend unavailable" : health.data ? "Model ready" : "Checking readiness"}
+        </span>
+        {health.data?.forecast_mode && <span>{health.data.forecast_mode === "offline" ? "Offline replay enabled" : "Live retrieval enabled"}</span>}
+      </div></header>
+      <div className="workspace">
+        <Page city={city} lead={lead} setCity={setCity} setLead={setLead} navigate={navigate}
+          cities={model.data?.supported_cities || []} health={health} model={model} />
+        <footer><span>ForSURE · ECMWF IFS HRES via Open-Meteo</span><span>Verification reference: ECMWF ERA5 gridded reanalysis</span></footer>
+      </div>
+    </main>
+  </div>;
 }
