@@ -20,9 +20,11 @@
 .glass-action { background: #afceeb1c; color: #eaf5ff; border: 1px solid #a1c8e752; }
 .cinema-primary:hover { background: white; }
 .glass-action:hover { background: #b5d9fc30; }
-.earth-wrap { position: absolute; width: clamp(390px,50vw,755px); aspect-ratio: 1; right: 5%; top: 50%; translate: 0 -50%; border-radius: 50%; background: radial-gradient(circle at 37% 24%,#234565,#0b1a2e 65%); box-shadow: 0 0 55px #6ba9e33f, 0 0 110px #3b7bc532; }
-.earth-wrap canvas { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; }
-.earth-wrap::after { content: ""; inset: 1%; position: absolute; border-radius: 50%; box-shadow: inset 8px 8px 28px #70b6f5a0, inset -65px -36px 90px #050c21c4; pointer-events: none; }
+.earth-wrap { position: absolute; width: clamp(390px,50vw,755px); aspect-ratio: 1; right: 5%; top: 50%; translate: 0 -50%; border-radius: 50%; box-shadow: 0 0 45px #6ba9e327; }
+.earth-wrap canvas,.earth-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.earth-wrap canvas { visibility: hidden; }
+.earth-wrap canvas[data-ready] { visibility: visible; }
+.earth-wrap:has(canvas[data-ready]) .earth-preview { visibility: hidden; }
 .earth-orbit { position: absolute; inset: -13%; border: 1px solid #98c9ea27; border-radius: 50%; transform: rotate(-28deg) scaleY(.76); }
 .intro-footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 10px; margin: 0 clamp(23px,6vw,94px); padding: 17px 0; border-color: #b0d8ff29; color: #9fb6cc; }
 .picker-grid { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(320px,.75fr); gap: clamp(22px,5vw,80px); max-width: 1390px; margin: auto; padding: 4vh clamp(20px,5vw,70px) 35px; align-items: center; animation: settle .32s ease-out both; }
@@ -164,3 +166,5 @@
 @media (max-width:900px) { .earth-wrap { right:-14%; opacity:.77; } .picker-grid { grid-template-columns: minmax(0,1fr) minmax(265px,.8fr); } }
 @media (max-width:660px) { .intro-content { align-items:end; min-height:76vh; } .earth-wrap { right:-22%; top:36%; width:clamp(350px,90vw,520px); opacity:.64; } .picker-grid,.weather-hero { grid-template-columns:1fr; } .picker-map svg { height:310px; min-height:270px; } .picker-map { order:2; } .city-switch { margin:0 8px; } }
 @media (prefers-reduced-motion:reduce) { .cinematic *, .atmosphere-shell * { animation-duration:0s !important; transition-duration:0s !important; } }
+
+@media (max-width:660px) { .intro-scene .earth-wrap { width:min(90vw,520px); right:5%; top:31%; opacity:.94; } }
