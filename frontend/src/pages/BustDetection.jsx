@@ -1,7 +1,7 @@
 import React from "react";
-import { api } from "../api";
+import { useForecastResource, useForecastSelection } from "../forecastContext";
 import LeadTimeGraph from "../components/LeadTimeGraph";
-import { CitySelect, Cycle, Panel, Resource, Risk, Title, number, percentage, utc, useResource } from "../components/ForecastUI";
+import { CitySelect, Cycle, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
 
 const labels = {
   lead_day: ["Forecast lead", "days"], valid_month: ["Valid month", ""], valid_day_of_year: ["Valid day of year", ""],
@@ -13,10 +13,8 @@ const labels = {
 };
 
 function Explain({ row }) {
-  const init = row.forecast_init_utc.slice(0, 10);
-  const mode = row.data_origin.mode === "historical_replay" ? "replay" : "current";
-  const state = useResource(`explain/${row.city}/${init}/${row.lead_day}/${mode}`,
-    (signal) => api.explain(row.city, init, row.lead_day, mode, signal));
+  const state = useForecastResource(`explain/${row.city}/${row.lead_day}`,
+    (client, signal) => client.explain(row.city, row.lead_day, signal));
   return <Resource state={state} label="Model explanation">{({ prediction, explanation: x }) => {
     if (prediction.forecast_init_utc !== row.forecast_init_utc || prediction.lead_day !== row.lead_day) {
       return <div className="state error" role="alert">The explanation belongs to a different forecast selection.</div>;
@@ -50,8 +48,9 @@ function Explain({ row }) {
   }}</Resource>;
 }
 
-export default function BustDetection({ city, cities, lead, setCity, setLead }) {
-  const forecast = useResource(`forecast/${city}`, (signal) => api.forecast(city, signal));
+export default function BustDetection({ cities }) {
+  const { city, lead, setCity, setLead } = useForecastSelection();
+  const forecast = useForecastResource(`forecast/${city}`, (client, signal) => client.forecast(city, signal));
   return <>
     <Title title="AI forecast analysis" description="Explore seven-day rainfall, calibrated bust risk, and the model’s explanation.">
       <CitySelect city={city} cities={cities} onChange={setCity} />

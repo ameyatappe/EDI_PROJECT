@@ -65,6 +65,8 @@ Selected response fields from the replay request:
 
 The prediction also contains city coordinates, `forecast_grid`, forecast source, and ERA5 reference provenance. History adds `era5_grid`, `era5_rainfall_mm`, `signed_rainfall_error_mm`, `absolute_rainfall_error_mm`, `actual_bust`, `quality_flag`, `split`, and `retrospective_prediction: true`. For the same Mumbai example the ERA5 value is 0.2 mm, both errors are 0.0 mm, and `actual_bust` is false. The IFS rainfall was archived from the issued forecast. The bust probability was generated retrospectively by this model. Use test-partition records for held-out examples.
 
+The optional-to-consume `weather` response object exposes the existing 24-hour forecast summaries for display. It provides mean, minimum, and maximum temperature in Celsius, mean relative humidity and cloud cover in percent, and mean and maximum wind speed in metres per second. The inference feature schema is unchanged.
+
 Display `is_bust` and `risk_level` as returned. The two labels reflect the frozen 0.20 probability threshold. Indicate the origin, freshness, and initialization near current and replay data. The explanation contributions sum with the base value to the raw model log-odds shown as `raw_model_output`. Plot their signed values on that scale. The benchmark includes explicit insufficient-sample flags. ERA5 is gridded reanalysis. This system is a five-city evaluation demonstration.
 
 Validation errors return HTTP 422 with `detail:[{loc,msg,type}]`. Unavailable forecast or model responses use a structured object, for example:

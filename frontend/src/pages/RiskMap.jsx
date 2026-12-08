@@ -1,10 +1,11 @@
 import React from "react";
-import { api } from "../api";
+import { useForecastResource, useForecastSelection } from "../forecastContext";
 import IndiaMap from "../components/IndiaMap";
-import { Cycle, LeadSelect, Panel, Resource, Risk, Title, number, percentage, utc, useResource } from "../components/ForecastUI";
+import { Cycle, LeadSelect, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
 
-export default function RiskMap({ city, lead, setCity, setLead, navigate }) {
-  const map = useResource(`map/${lead}`, (signal) => api.map(lead, signal));
+export default function RiskMap({ navigate }) {
+  const { city, lead, setCity, setLead } = useForecastSelection();
+  const map = useForecastResource(`map/${lead}`, (client, signal) => client.map(lead, signal));
   return <>
     <Title title="Regional risk map" description="City-level forecast risk for supported locations across India."><LeadSelect lead={lead} onChange={setLead} /></Title>
     <Resource state={map} label="Regional risk map">{({ features }) => {

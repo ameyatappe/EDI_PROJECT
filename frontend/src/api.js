@@ -1,4 +1,4 @@
-const base = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const base = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 async function request(path, { signal, ...params } = {}) {
   const query = new URLSearchParams(
@@ -42,17 +42,57 @@ function readPredictions(data) {
 export const api = {
   health: (signal) => request("health", { signal }),
   model: (signal) => request("model-info", { signal }),
-  dashboard: (lead, signal) => request("dashboard", { lead_day: lead, signal }).then(readPredictions),
-  map: (lead, signal) => request("bust-map", { lead_day: lead, signal }).then((data) => {
-    data.features.forEach(({ properties }) => requirePrediction(properties));
-    return data;
-  }),
-  forecast: (city, signal) => request(`forecast/${encodeURIComponent(city)}`, { signal }).then(readPredictions),
-  explain: (city, init, lead, mode, signal) =>
-    request(`explain/${encodeURIComponent(city)}`, { init, lead_day: lead, mode, signal }).then((data) => {
-      requirePrediction(data.prediction);
-      return data;
-    }),
+  async resolveCycle(mode, init, signal) {
+    const data = readPredictions(await request("dashboard", { mode, init, lead_day: 1, signal }));
+    if (data.results.length !== 5) throw new Error("The cycle did not return all five cities.");
+    const cycle = { mode, init: data.results[0].forecast_init_utc.slice(0, 10) };
+    if (init && init !== cycle.init) throw new Error("The requested forecast cycle is unavailable.");
+    data.results.forEach((row) => assertCycle(row, cycle));
+    return cycle;
+  },
   history: (city, init, lead, signal) => request("history", { city, init, lead_day: lead, signal }).then(readPredictions),
   benchmarks: (signal) => request("benchmarks", { signal }),
 };
+
+function assertCycle(row, { init, mode }) {
+  requirePrediction(row);
+  const expectedOrigin = mode === "replay" ? "historical_replay" : "current";
+  if (Date.parse(row.forecast_init_utc) !== Date.parse(`${init}T00:00:00Z`) ||
+      row.data_origin?.mode !== expectedOrigin) {
+    throw new Error("The backend returned a different forecast cycle. Refresh the selection and try again.");
+  }
+}
+
+export function forCycle(cycle) {
+  const read = (row, city, lead) => {
+    assertCycle(row, cycle);
+    if ((city && row.city !== city) || (lead && row.lead_day !== lead)) {
+      throw new Error("The backend returned a different forecast selection.");
+    }
+  };
+  return {
+    async dashboard(lead, signal) {
+      const data = await request("dashboard", { ...cycle, lead_day: lead, signal });
+      data.results.forEach((row) => read(row, null, lead));
+      return data;
+    },
+    async map(lead, signal) {
+      const data = await request("bust-map", { ...cycle, lead_day: lead, signal });
+      data.features.forEach(({ properties }) => read(properties, null, lead));
+      return data;
+    },
+    async forecast(city, signal) {
+      const data = await request(`forecast/${encodeURIComponent(city)}`, { ...cycle, signal });
+      data.results.forEach((row) => read(row, city));
+      if (data.results.length !== 7 || data.results.some((row, index) => row.lead_day !== index + 1)) {
+        throw new Error("The selected city forecast did not include all seven leads.");
+      }
+      return data;
+    },
+    async explain(city, lead, signal) {
+      const data = await request(`explain/${encodeURIComponent(city)}`, { ...cycle, lead_day: lead, signal });
+      read(data.prediction, city, lead);
+      return data;
+    },
+  };
+}

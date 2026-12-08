@@ -34,11 +34,16 @@ export default function Performance({ model }) {
         <div className="two-col">
           <Panel title="Classification benchmark"><div className="table-wrap"><table><thead><tr><th>Model</th><th>Avg. precision</th><th>ROC-AUC</th><th>Brier</th></tr></thead><tbody>
             {[["Calibrated logistic", m], ["Historical rate", base], ["Always normal", normal]].map(([name, row]) =>
-              <tr key={name}><th scope="row">{name}</th><td>{number(row.average_precision, 3)}</td><td>{number(row.roc_auc, 3)}</td><td>{number(row.brier, 4)}</td></tr>)}
+              <tr key={name}><th scope="row">{name}</th><td>{number(row.average_precision, 3)}
+                {Number.isFinite(row.average_precision) && <span className="benchmark-meter" aria-hidden="true"><i style={{ width: `${100 * row.average_precision}%` }} /></span>}
+              </td><td>{number(row.roc_auc, 3)}</td><td>{number(row.brier, 4)}</td></tr>)}
           </tbody></table></div></Panel>
           <Panel title="Test confusion matrix" subtitle="Rows show the actual outcome. Columns show model classification.">
             <div className="table-wrap"><table className="matrix"><thead><tr><th>Actual outcome</th><th>Below threshold</th><th>Bust flagged</th></tr></thead>
-              <tbody><tr><th scope="row">No bust</th><td>{number(tn)}</td><td>{number(fp)}</td></tr><tr><th scope="row">Bust</th><td>{number(fn)}</td><td>{number(tp)}</td></tr></tbody></table></div>
+              <tbody><tr><th scope="row">No bust</th><td className="matrix-match"><strong>{number(tn)}</strong><small>True negatives</small></td>
+                <td className="matrix-miss"><strong>{number(fp)}</strong><small>False positives</small></td></tr>
+                <tr><th scope="row">Bust</th><td className="matrix-miss"><strong>{number(fn)}</strong><small>False negatives</small></td>
+                  <td className="matrix-match"><strong>{number(tp)}</strong><small>True positives</small></td></tr></tbody></table></div>
           </Panel>
         </div>
         <Panel title="Model and data coverage" subtitle={`${number(parts.reduce((n, [, x]) => n + x.rows, report.purged_rows_excluded))} dataset rows, including ${number(report.purged_rows_excluded)} purged rows.`}>

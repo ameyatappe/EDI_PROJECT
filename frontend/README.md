@@ -1,6 +1,12 @@
 # ForSURE — Forecast Bust Intelligence
 
-The React client serves the five-city EDI demonstration. The default backend configuration uses the genuine **15 October 2025, 00:00 UTC** replay. Map geometry is bundled locally.
+The React client serves the five-city EDI demonstration. In offline mode the UI explicitly requests the genuine **1 November 2025, 00:00 UTC** demonstration cycle. The replay date selector also accepts other cached historical initializations. Map geometry is bundled locally.
+
+The cinematic intro uses a locally bundled NASA Blue Marble texture. Credit: Reto Stöckli and NASA Goddard Space Flight Center, with imagery processing by Robert Simmon and the NASA science teams. [Texture source and credits](https://commons.wikimedia.org/wiki/File:Land_shallow_topo_2048.jpg).
+
+Weather backgrounds describe the selected **24-hour forecast period**. At least 0.2, 10, and 35 mm of precipitation select progressively rainier themes. Drier forecasts use 25% and 75% mean cloud-cover boundaries. These are visual conventions. The daily feed has no verified hourly weather codes or day/night flag, so the application leaves thunderstorm, fog, and clear-night themes inactive.
+
+Atmospheric photos are locally bundled illustrations for the forecast themes. Both are available under CC0. [Cirrus clouds on a sunny day, Shocksingularity](https://commons.wikimedia.org/wiki/File:Cirrus_clouds_on_a_sunny_day.jpg) · [Storm clouds and clear sky, Cristian Butacu](https://commons.wikimedia.org/wiki/File:Storm_clouds_and_clear_sky.jpg).
 
 From the project root, start the backend:
 

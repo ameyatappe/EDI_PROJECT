@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { api } from "../api";
+import { DEMO_INIT, useForecastSelection } from "../forecastContext";
 import { CitySelect, Cycle, LeadSelect, Panel, Resource, Risk, Title, number, percentage, utc, useResource } from "../components/ForecastUI";
 
 function RainfallComparison({ row }) {
@@ -12,8 +13,10 @@ function RainfallComparison({ row }) {
   </div>;
 }
 
-export default function History({ city, cities, lead, setCity, setLead }) {
-  const [init, setInit] = useState("2025-10-15");
+export default function History({ cities }) {
+  const { city, lead, setCity, setLead, cycle } = useForecastSelection();
+  const [selectedInit, setInit] = useState(null);
+  const init = selectedInit ?? (cycle.data?.mode === "replay" ? cycle.data.init : DEMO_INIT);
   const history = useResource(init ? `history/${city}/${init}/${lead}` : null,
     (signal) => api.history(city, init, lead, signal));
   return <>
@@ -31,9 +34,9 @@ export default function History({ city, cities, lead, setCity, setLead }) {
         <div className="two-col">
           <Panel title="Rainfall verification" subtitle={`${row.city} · Day ${row.lead_day}`}>
             <RainfallComparison row={row} />
-            <dl className="facts inset"><div><dt>Signed error (ERA5 minus forecast)</dt><dd>{row.signed_rainfall_error_mm > 0 ? "+" : ""}{number(row.signed_rainfall_error_mm)} mm</dd></div>
+            <dl className="facts inset historical-errors"><div><dt>Signed error (ERA5 minus forecast)</dt><dd>{row.signed_rainfall_error_mm > 0 ? "+" : ""}{number(row.signed_rainfall_error_mm)} mm</dd></div>
               <div><dt>Absolute error</dt><dd>{number(row.absolute_rainfall_error_mm)} mm</dd></div>
-              <div><dt>Actual bust</dt><dd>{row.actual_bust ? "Yes" : "No"}</dd></div></dl>
+              <div><dt>Actual bust</dt><dd><span className={`pill ${row.actual_bust ? "flagged" : "below"}`}>{row.actual_bust ? "Bust observed" : "No bust observed"}</span></dd></div></dl>
           </Panel>
           <Panel title="Retrospective classification" subtitle="The archived rainfall forecast was issued on the displayed cycle. The AI score was computed retrospectively.">
             <div className="history-score"><strong>{percentage(row.bust_probability)}</strong><Risk row={row} /></div>

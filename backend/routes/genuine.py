@@ -81,6 +81,16 @@ class Grid(BaseModel):
     longitude: float
 
 
+class DailyWeather(BaseModel):
+    temperature_mean_c: float
+    temperature_min_c: float
+    temperature_max_c: float
+    humidity_mean_pct: float
+    wind_mean_ms: float
+    wind_max_ms: float
+    cloud_mean_pct: float
+
+
 class Prediction(BaseModel):
     city: City
     latitude: float
@@ -92,6 +102,7 @@ class Prediction(BaseModel):
     accumulation_end_utc: datetime
     lead_day: Lead
     forecast_rainfall_mm: float
+    weather: DailyWeather
     bust_probability: float
     is_bust: bool
     risk_level: Literal["BUST_FLAGGED", "BELOW_THRESHOLD"]

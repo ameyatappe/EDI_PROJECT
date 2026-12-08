@@ -98,6 +98,15 @@ class GenuineBackendTests(unittest.TestCase):
         self.assertEqual(row.json()["data_origin"]["mode"], "caller_supplied")
         replay = self.client.post("/api/predict", json={"city": "Pune", "lead_day": 3}).json()
         self.assertEqual(row.json()["bust_probability"], replay["bust_probability"])
+        self.assertEqual(replay["weather"], {
+            "temperature_mean_c": features["forecast_temperature_mean_c"],
+            "temperature_min_c": features["forecast_temperature_min_c"],
+            "temperature_max_c": features["forecast_temperature_max_c"],
+            "humidity_mean_pct": features["forecast_humidity_mean_pct"],
+            "wind_mean_ms": features["forecast_wind_mean_ms"],
+            "wind_max_ms": features["forecast_wind_max_ms"],
+            "cloud_mean_pct": features["forecast_cloud_mean_pct"],
+        })
         for bad in ({}, {"latitude": 95}, {**point, "features": {}},
                     {**point, "features": None},
                     {**point, "init": "9999-12-31"},

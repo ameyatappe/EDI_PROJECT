@@ -227,6 +227,15 @@ class GenuineService:
             "forecast_init_utc": timestamp(day), "forecast_valid_utc": end,
             "accumulation_start_utc": end - timedelta(days=1), "accumulation_end_utc": end,
             "lead_day": lead, "forecast_rainfall_mm": features["forecast_rainfall_mm"],
+            "weather": {
+                "temperature_mean_c": features["forecast_temperature_mean_c"],
+                "temperature_min_c": features["forecast_temperature_min_c"],
+                "temperature_max_c": features["forecast_temperature_max_c"],
+                "humidity_mean_pct": features["forecast_humidity_mean_pct"],
+                "wind_mean_ms": features["forecast_wind_mean_ms"],
+                "wind_max_ms": features["forecast_wind_max_ms"],
+                "cloud_mean_pct": features["forecast_cloud_mean_pct"],
+            },
             **probability_fields(probability, self.model.threshold),
             "probability_threshold": self.model.threshold, "model_version": VERSION,
             "forecast_source": ("Caller-supplied forecast features, unverified"
