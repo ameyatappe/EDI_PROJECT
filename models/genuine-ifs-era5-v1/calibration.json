@@ -1,0 +1,9 @@
+{
+  "calibration": {
+    "method": "sigmoid",
+    "input": "raw_log_odds_margin",
+    "slope": 0.5806019243095377,
+    "intercept": -2.7111389445892886
+  },
+  "threshold": 0.2
+}

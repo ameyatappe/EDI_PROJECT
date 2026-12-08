@@ -1,0 +1,142 @@
+{
+  "feature_order": [
+    "lead_day",
+    "valid_month",
+    "valid_day_of_year",
+    "forecast_rainfall_mm",
+    "forecast_temperature_mean_c",
+    "forecast_temperature_min_c",
+    "forecast_temperature_max_c",
+    "forecast_humidity_mean_pct",
+    "forecast_msl_pressure_mean_hpa",
+    "forecast_wind_mean_ms",
+    "forecast_wind_max_ms",
+    "forecast_cloud_mean_pct"
+  ],
+  "scale": "signed error in mm",
+  "method": "TreeSHAP",
+  "shap_version": "0.52.0",
+  "maximum_additivity_discrepancy": 9.5367431640625e-06,
+  "global_sample_rows": 512,
+  "global_importance": {
+    "lead_day": 0.07067855447530746,
+    "valid_month": 0.17633448541164398,
+    "valid_day_of_year": 0.024494051933288574,
+    "forecast_rainfall_mm": 2.301875352859497,
+    "forecast_temperature_mean_c": 0.419168084859848,
+    "forecast_temperature_min_c": 0.04833081364631653,
+    "forecast_temperature_max_c": 0.11440790444612503,
+    "forecast_humidity_mean_pct": 0.726250171661377,
+    "forecast_msl_pressure_mean_hpa": 1.0849660634994507,
+    "forecast_wind_mean_ms": 0.25848013162612915,
+    "forecast_wind_max_ms": 0.021166035905480385,
+    "forecast_cloud_mean_pct": 0.4722515344619751
+  },
+  "local_examples": [
+    {
+      "city": "Delhi",
+      "lead_day": 7,
+      "init_utc": "2025-10-02T00:00:00+00:00",
+      "base_value": 0.14077353477478027,
+      "model_output": 0.14084592461585999,
+      "features": {
+        "lead_day": 7.0,
+        "valid_month": 10.0,
+        "valid_day_of_year": 282.0,
+        "forecast_rainfall_mm": 0.0,
+        "forecast_temperature_mean_c": 23.770833333333332,
+        "forecast_temperature_min_c": 19.3,
+        "forecast_temperature_max_c": 27.5,
+        "forecast_humidity_mean_pct": 75.75,
+        "forecast_msl_pressure_mean_hpa": 1010.2666666666667,
+        "forecast_wind_mean_ms": 1.55875,
+        "forecast_wind_max_ms": 1.91,
+        "forecast_cloud_mean_pct": 0.0
+      },
+      "contributions": {
+        "lead_day": -0.08330372720956802,
+        "valid_month": -0.0008828301215544343,
+        "valid_day_of_year": -0.0005275465082377195,
+        "forecast_rainfall_mm": 1.7933589220046997,
+        "forecast_temperature_mean_c": 0.4607464373111725,
+        "forecast_temperature_min_c": 0.04964887350797653,
+        "forecast_temperature_max_c": 0.20847968757152557,
+        "forecast_humidity_mean_pct": -0.6082044839859009,
+        "forecast_msl_pressure_mean_hpa": -1.1963396072387695,
+        "forecast_wind_mean_ms": -0.212580606341362,
+        "forecast_wind_max_ms": -0.008383131586015224,
+        "forecast_cloud_mean_pct": -0.40193986892700195
+      }
+    },
+    {
+      "city": "Delhi",
+      "lead_day": 7,
+      "init_utc": "2025-10-02T00:00:00+00:00",
+      "base_value": 0.14077353477478027,
+      "model_output": 0.14084592461585999,
+      "features": {
+        "lead_day": 7.0,
+        "valid_month": 10.0,
+        "valid_day_of_year": 282.0,
+        "forecast_rainfall_mm": 0.0,
+        "forecast_temperature_mean_c": 23.770833333333332,
+        "forecast_temperature_min_c": 19.3,
+        "forecast_temperature_max_c": 27.5,
+        "forecast_humidity_mean_pct": 75.75,
+        "forecast_msl_pressure_mean_hpa": 1010.2666666666667,
+        "forecast_wind_mean_ms": 1.55875,
+        "forecast_wind_max_ms": 1.91,
+        "forecast_cloud_mean_pct": 0.0
+      },
+      "contributions": {
+        "lead_day": -0.08330372720956802,
+        "valid_month": -0.0008828301215544343,
+        "valid_day_of_year": -0.0005275465082377195,
+        "forecast_rainfall_mm": 1.7933589220046997,
+        "forecast_temperature_mean_c": 0.4607464373111725,
+        "forecast_temperature_min_c": 0.04964887350797653,
+        "forecast_temperature_max_c": 0.20847968757152557,
+        "forecast_humidity_mean_pct": -0.6082044839859009,
+        "forecast_msl_pressure_mean_hpa": -1.1963396072387695,
+        "forecast_wind_mean_ms": -0.212580606341362,
+        "forecast_wind_max_ms": -0.008383131586015224,
+        "forecast_cloud_mean_pct": -0.40193986892700195
+      }
+    },
+    {
+      "city": "Chennai",
+      "lead_day": 3,
+      "init_utc": "2025-10-21T00:00:00+00:00",
+      "base_value": 0.14077353477478027,
+      "model_output": 1.0682822465896606,
+      "features": {
+        "lead_day": 3.0,
+        "valid_month": 10.0,
+        "valid_day_of_year": 297.0,
+        "forecast_rainfall_mm": 13.7,
+        "forecast_temperature_mean_c": 25.883333333333333,
+        "forecast_temperature_min_c": 23.8,
+        "forecast_temperature_max_c": 29.0,
+        "forecast_humidity_mean_pct": 88.66666666666667,
+        "forecast_msl_pressure_mean_hpa": 1007.3125,
+        "forecast_wind_mean_ms": 1.4958333333333333,
+        "forecast_wind_max_ms": 2.74,
+        "forecast_cloud_mean_pct": 100.0
+      },
+      "contributions": {
+        "lead_day": 0.09516319632530212,
+        "valid_month": -0.0008828301215544343,
+        "valid_day_of_year": 0.021530933678150177,
+        "forecast_rainfall_mm": -2.5077342987060547,
+        "forecast_temperature_mean_c": 0.730185866355896,
+        "forecast_temperature_min_c": 0.0416225902736187,
+        "forecast_temperature_max_c": -0.019487611949443817,
+        "forecast_humidity_mean_pct": 0.22328244149684906,
+        "forecast_msl_pressure_mean_hpa": 0.1393709033727646,
+        "forecast_wind_mean_ms": -0.2540642023086548,
+        "forecast_wind_max_ms": -0.007630897685885429,
+        "forecast_cloud_mean_pct": 2.4661529064178467
+      }
+    }
+  ]
+}

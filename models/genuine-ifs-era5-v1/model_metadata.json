@@ -1,0 +1,300 @@
+{
+  "model_version": "genuine-ifs-era5-v1",
+  "created_utc": "2026-12-07T17:24:02.628435+00:00",
+  "dataset_sha256": "a8f5bf1c583b1da173b44c9ba7e5ba321d47436e0ef4c3fed3e55e075703c8c9",
+  "dataset_snapshot": {
+    "dataset_version": 1,
+    "forecast_source": "Open-Meteo Single Runs API, ECMWF IFS HRES (ecmwf_ifs)",
+    "reference_source": "Open-Meteo Historical Weather API, ECMWF ERA5 reanalysis (era5)",
+    "attribution": [
+      "https://open-meteo.com/en/docs/single-runs-api",
+      "https://open-meteo.com/en/docs/historical-weather-api",
+      "https://www.ecmwf.int/",
+      "https://climate.copernicus.eu/"
+    ],
+    "forecast_url_example": "https://single-runs-api.open-meteo.com/v1/forecast?latitude=18.5204%2C19.076%2C28.6139%2C13.0827%2C26.1445&longitude=73.8567%2C72.8777%2C77.209%2C80.2707%2C91.7362&timezone=GMT&cell_selection=land&elevation=nan%2Cnan%2Cnan%2Cnan%2Cnan&wind_speed_unit=ms&run=2024-03-14T00%3A00&models=ecmwf_ifs&hourly=precipitation%2Ctemperature_2m%2Crelative_humidity_2m%2Cpressure_msl%2Cwind_speed_10m%2Ccloud_cover&forecast_days=8",
+    "reference_url_example": "https://archive-api.open-meteo.com/v1/archive?latitude=18.5204%2C19.076%2C28.6139%2C13.0827%2C26.1445&longitude=73.8567%2C72.8777%2C77.209%2C80.2707%2C91.7362&timezone=GMT&cell_selection=land&elevation=nan%2Cnan%2Cnan%2Cnan%2Cnan&wind_speed_unit=ms&start_date=2024-03-14&end_date=2024-03-14&models=era5&hourly=precipitation",
+    "forecast_units_from_api": {
+      "precipitation": "mm",
+      "temperature_2m": "\u00b0C",
+      "relative_humidity_2m": "%",
+      "pressure_msl": "hPa",
+      "wind_speed_10m": "m/s",
+      "cloud_cover": "%"
+    },
+    "reference_rainfall_unit": "mm",
+    "requested_cities": {
+      "Pune": [
+        18.5204,
+        73.8567
+      ],
+      "Mumbai": [
+        19.076,
+        72.8777
+      ],
+      "Delhi": [
+        28.6139,
+        77.209
+      ],
+      "Chennai": [
+        13.0827,
+        80.2707
+      ],
+      "Guwahati": [
+        26.1445,
+        91.7362
+      ]
+    },
+    "first_requested_cycle": "2024-03-14",
+    "last_requested_cycle": "2025-12-31",
+    "reference_requested_through": "2026-01-07",
+    "expected_cycles": 658,
+    "acquired_cycles": 658,
+    "cycles_with_valid_pairs": 658,
+    "rows": 23030,
+    "retained_initialization_range_utc": [
+      "2024-03-14T00:00:00+00:00",
+      "2025-12-31T00:00:00+00:00"
+    ],
+    "retained_verification_range_utc": [
+      "2024-03-14T00:00:00+00:00",
+      "2026-01-07T00:00:00+00:00"
+    ],
+    "rows_by_city": {
+      "Pune": 4606,
+      "Mumbai": 4606,
+      "Delhi": 4606,
+      "Chennai": 4606,
+      "Guwahati": 4606
+    },
+    "rows_by_lead_day": {
+      "1": 3290,
+      "2": 3290,
+      "3": 3290,
+      "4": 3290,
+      "5": 3290,
+      "6": 3290,
+      "7": 3290
+    },
+    "missing_cycle_dates": [],
+    "missing_reference_chunks": [],
+    "rejected_rows": 0,
+    "rejections": [],
+    "acquisition": {
+      "successful_responses": 706,
+      "failed_attempts": 2,
+      "response_bytes": 33188678,
+      "elapsed_seconds": 579.62,
+      "status_counts": {
+        "200": 706,
+        "network_error": 2
+      }
+    },
+    "splits": {
+      "purged": {
+        "rows": 420,
+        "cycles": 12,
+        "first_init": "2025-06-25T00:00:00+00:00",
+        "last_init": "2025-09-30T00:00:00+00:00",
+        "last_verification_end": "2025-10-07T00:00:00+00:00"
+      },
+      "test": {
+        "rows": 3220,
+        "cycles": 92,
+        "first_init": "2025-10-01T00:00:00+00:00",
+        "last_init": "2025-12-31T00:00:00+00:00",
+        "last_verification_end": "2026-01-07T00:00:00+00:00"
+      },
+      "train": {
+        "rows": 16380,
+        "cycles": 468,
+        "first_init": "2024-03-14T00:00:00+00:00",
+        "last_init": "2025-06-24T00:00:00+00:00",
+        "last_verification_end": "2025-07-01T00:00:00+00:00"
+      },
+      "validation": {
+        "rows": 3010,
+        "cycles": 86,
+        "first_init": "2025-07-01T00:00:00+00:00",
+        "last_init": "2025-09-24T00:00:00+00:00",
+        "last_verification_end": "2025-10-01T00:00:00+00:00"
+      }
+    },
+    "validation_start": "2025-07-01",
+    "test_start": "2025-10-01",
+    "boundary_policy": "Purge whole cycles with a day-7 endpoint after the next split starts.",
+    "training_only_bust_prevalence_strict_gt_mm": {
+      "10": {
+        "positives": 1850,
+        "rows": 16380,
+        "fraction": 0.11294261294261294,
+        "cycles_with_positive_rows": 339
+      },
+      "20": {
+        "positives": 782,
+        "rows": 16380,
+        "fraction": 0.04774114774114774,
+        "cycles_with_positive_rows": 231
+      },
+      "25": {
+        "positives": 549,
+        "rows": 16380,
+        "fraction": 0.033516483516483515,
+        "cycles_with_positive_rows": 206
+      }
+    },
+    "recommended_bust_threshold_mm": 20,
+    "target_definition": "abs(ERA5 precipitation minus forecast precipitation) > 20 mm per 24 hours",
+    "feature_columns": [
+      "lead_day",
+      "valid_month",
+      "valid_day_of_year",
+      "forecast_rainfall_mm",
+      "forecast_temperature_mean_c",
+      "forecast_temperature_min_c",
+      "forecast_temperature_max_c",
+      "forecast_humidity_mean_pct",
+      "forecast_msl_pressure_mean_hpa",
+      "forecast_wind_mean_ms",
+      "forecast_wind_max_ms",
+      "forecast_cloud_mean_pct"
+    ],
+    "verification_columns_excluded_from_features": [
+      "era5_rainfall_mm",
+      "signed_rainfall_error_mm",
+      "absolute_rainfall_error_mm"
+    ],
+    "schema": {
+      "city": "string",
+      "requested_latitude": "double",
+      "requested_longitude": "double",
+      "forecast_latitude": "double",
+      "forecast_longitude": "double",
+      "era5_latitude": "double",
+      "era5_longitude": "double",
+      "grid_separation_km": "double",
+      "forecast_init_utc": "timestamp[ns, tz=UTC]",
+      "forecast_valid_utc": "timestamp[ns, tz=UTC]",
+      "accumulation_start_utc": "timestamp[ns, tz=UTC]",
+      "accumulation_end_utc": "timestamp[ns, tz=UTC]",
+      "lead_day": "int64",
+      "forecast_rainfall_mm": "double",
+      "era5_rainfall_mm": "double",
+      "forecast_temperature_mean_c": "double",
+      "forecast_temperature_min_c": "double",
+      "forecast_temperature_max_c": "double",
+      "forecast_humidity_mean_pct": "double",
+      "forecast_msl_pressure_mean_hpa": "double",
+      "forecast_wind_mean_ms": "double",
+      "forecast_wind_max_ms": "double",
+      "forecast_cloud_mean_pct": "double",
+      "valid_month": "int64",
+      "valid_day_of_year": "int64",
+      "signed_rainfall_error_mm": "double",
+      "absolute_rainfall_error_mm": "double",
+      "quality_flag": "string",
+      "split": "string"
+    },
+    "quality_flag_counts": {
+      "different_source_grid_cells": 23030
+    },
+    "grid_separation_km_by_city": {
+      "Chennai": {
+        "min": 12.319621121552297,
+        "max": 12.319621121552297
+      },
+      "Delhi": {
+        "min": 10.507091471937464,
+        "max": 10.507091471937464
+      },
+      "Guwahati": {
+        "min": 15.098131084284192,
+        "max": 15.098131084284192
+      },
+      "Mumbai": {
+        "min": 18.185722830176044,
+        "max": 18.185722830176044
+      },
+      "Pune": {
+        "min": 12.797123568413134,
+        "max": 12.797123568413134
+      }
+    },
+    "checks": [
+      "unique keys",
+      "no missing retained fields",
+      "UTC and correct leads",
+      "matched exact hourly windows",
+      "API units",
+      "nonnegative precipitation",
+      "grid locations",
+      "whole-cycle partitions",
+      "no cross-boundary verification overlap",
+      "forecast-only feature allowlist",
+      "target arithmetic"
+    ],
+    "parquet_size_bytes": 546832,
+    "parquet_sha256": "a8f5bf1c583b1da173b44c9ba7e5ba321d47436e0ef4c3fed3e55e075703c8c9"
+  },
+  "features": [
+    "lead_day",
+    "valid_month",
+    "valid_day_of_year",
+    "forecast_rainfall_mm",
+    "forecast_temperature_mean_c",
+    "forecast_temperature_min_c",
+    "forecast_temperature_max_c",
+    "forecast_humidity_mean_pct",
+    "forecast_msl_pressure_mean_hpa",
+    "forecast_wind_mean_ms",
+    "forecast_wind_max_ms",
+    "forecast_cloud_mean_pct"
+  ],
+  "bust_absolute_error_strictly_greater_mm": 20.0,
+  "signed_error_definition": "ERA5 reanalysis minus forecast rainfall in mm per 24 hours",
+  "environment": {
+    "python": "3.14.0",
+    "xgboost": "3.4.1",
+    "scikit_learn": "1.9.0",
+    "pandas": "2.3.3"
+  },
+  "classification": {
+    "name": "logistic",
+    "kind": "logistic",
+    "parameters": {
+      "C": 1.0,
+      "class_weight": "balanced"
+    },
+    "threshold": 0.2,
+    "comparison_raw_threshold": 0.89,
+    "calibration": {
+      "method": "sigmoid",
+      "input": "raw_log_odds_margin",
+      "slope": 0.5806019243095377,
+      "intercept": -2.7111389445892886
+    },
+    "calibration_skip_reason": null,
+    "training_historical_rate": 0.04774114774114774,
+    "xgboost_positive_weight": 19.946291560102303
+  },
+  "regression": {
+    "name": "xgb_depth2_200",
+    "kind": "xgboost",
+    "xgboost_candidate": "xgb_depth2_200",
+    "xgboost_parameters": {
+      "random_state": 42,
+      "n_jobs": 2,
+      "tree_method": "hist",
+      "device": "cpu",
+      "learning_rate": 0.05,
+      "min_child_weight": 5,
+      "subsample": 0.9,
+      "colsample_bytree": 0.9,
+      "max_depth": 2,
+      "n_estimators": 200,
+      "objective": "reg:squarederror"
+    },
+    "training_mean_signed_error_mm": 0.14108730158730154,
+    "constant_signed_error_mm": 0.0
+  }
+}
