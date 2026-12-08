@@ -12,9 +12,14 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from acquire_historical import (
-    CITIES, DATA, FIRST, LAST, UNITS, atomic_write, dates, jobs, request_details,
-)
+if __package__:
+    from .acquire_historical import (
+        CITIES, DATA, FIRST, LAST, UNITS, atomic_write, dates, jobs, request_details,
+    )
+else:
+    from acquire_historical import (
+        CITIES, DATA, FIRST, LAST, UNITS, atomic_write, dates, jobs, request_details,
+    )
 
 VALIDATION_START = date(2025, 7, 1)
 TEST_START = date(2025, 10, 1)

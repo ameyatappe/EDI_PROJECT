@@ -1,199 +1,100 @@
+"""FastAPI entry point for the genuine EDI forecast demonstration."""
+from contextlib import asynccontextmanager
+import logging
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from backend.database import engine as db_engine, Base
-import backend.db_models
-
-from backend.routes.predict import predict_router
-from backend.routes.map_routes import map_router
-from backend.routes.history import history_router
-from backend.routes.analytics import analytics_router
-from backend.services.inference import engine
-from backend.services.geojson_service import geojson_service
-
-
-app = FastAPI(
-    title="Weather Forecast Bust Detection API",
-    description="AI-Based Weather Forecast Bust Detection API",
-    version="1.0.0"
+from backend.routes.genuine import router as genuine_router
+from backend.services.genuine import (
+    MODEL_DIR, REPLAY_DATE, ForecastArchive, ForecastError, GenuineService,
 )
 
-
-# ---------------------------------------------------------
-# CORS
-# ---------------------------------------------------------
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------
-# API ROUTES
-# ---------------------------------------------------------
-
-app.include_router(predict_router)
-app.include_router(map_router)
-app.include_router(history_router)
-app.include_router(analytics_router)
-
-
-# ---------------------------------------------------------
-# PATHS
-# ---------------------------------------------------------
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-MODEL_DIR = os.path.join(
-    BASE_DIR,
-    "models"
-)
-
-CACHE_FILE = os.path.join(
-    BASE_DIR,
-    "grid_cache.json"
-)
-
-
-# ---------------------------------------------------------
-# STARTUP
-# ---------------------------------------------------------
-
-@app.on_event("startup")
-def startup_event():
-
-    print("Initializing Weather Forecast Bust Detection API...")
-
-    # -----------------------------------------------------
-    # DATABASE
-    # -----------------------------------------------------
-
-    print("Initializing database...")
-
-    try:
-        Base.metadata.create_all(bind=db_engine)
-        print("Database initialized successfully.")
-
-    except Exception as e:
-        print(f"Database initialization failed: {e}")
-
-
-    # -----------------------------------------------------
-    # ML MODELS
-    # -----------------------------------------------------
-
-    print(f"Loading models from: {MODEL_DIR}")
-
-    try:
-
-        engine.load_models(MODEL_DIR)
-
-        print("Models loaded successfully.")
-
-    except Exception as e:
-
-        print(f"Model loading failed: {e}")
-
-
-    # -----------------------------------------------------
-    # GRID CACHE
-    # -----------------------------------------------------
-
-    print(f"Loading grid cache from: {CACHE_FILE}")
-
-    try:
-
-        geojson_service.load_grid(CACHE_FILE)
-
-        print("Grid cache loaded successfully.")
-
-    except Exception as e:
-
-        print(f"Grid cache loading failed: {e}")
-
-
-    # -----------------------------------------------------
-    # MODEL WARMUP
-    # -----------------------------------------------------
-
-    if engine.is_ready:
-
-        print("Model engine is ready.")
-        print("Warming up model engine...")
-
-        dummy_input = {
-
-            "lead_time_days": 1.0,
-
-            "forecast_rain": 0.0,
-
-            "ensemble_spread": 0.0,
-
-            "pressure_zscore": 0.0,
-
-            "wind_speed_10m": 5.0,
-
-            "spatial_pressure_anomaly": 0.0,
-
-            "rain_3day_accum": 0.0,
-
-            "error_growth_index": 0.0,
-
-            "latitude": 20.0,
-
-            "longitude": 80.0
-        }
-
+def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False):
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.genuine_service = None
+        app.state.replay_ready = False
         try:
+            app.state.genuine_service = GenuineService(model_directory, archive)
+        except Exception:
+            logger.exception("Approved genuine model bundle failed readiness checks")
+        if app.state.genuine_service is not None:
+            try:
+                app.state.genuine_service.archive.get("replay", REPLAY_DATE)
+                app.state.replay_ready = True
+            except ForecastError as error:
+                logger.warning("Default genuine replay unavailable: %s", error)
+        if enable_legacy:
+            from backend.database import Base, engine as db_engine
+            from backend.services.geojson_service import geojson_service
+            from backend.services.inference import engine
 
-            engine.predict([dummy_input])
+            try:
+                Base.metadata.create_all(bind=db_engine)
+                engine.load_models(str(MODEL_DIR.parents[1] / "backend" / "models"))
+                geojson_service.load_grid(str(MODEL_DIR.parents[1] / "backend" / "grid_cache.json"))
+            except Exception:
+                logger.exception("Legacy SIH demo initialization failed")
+        yield
 
-            print("Warmup complete.")
+    app = FastAPI(
+        title="Forecast Bust Detection — EDI Demonstration",
+        description="Five-city ECMWF IFS forecast bust estimates relative to ERA5 reanalysis.",
+        version="2.0.0", lifespan=lifespan,
+    )
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                       allow_methods=["*"], allow_headers=["*"])
+    app.include_router(genuine_router)
 
-        except Exception as e:
+    @app.exception_handler(ForecastError)
+    async def forecast_error(request: Request, error: ForecastError):
+        return JSONResponse(status_code=error.status, content={
+            "detail": {"code": error.code, "message": str(error)},
+        })
 
-            print(f"Warmup failed: {e}")
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError):
+        return JSONResponse(status_code=422, content={"detail": [
+            {key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()
+        ]})
 
-    else:
+    @app.get("/")
+    def root():
+        return {"message": "Forecast Bust Detection API", "docs": "/docs", "health": "/api/health"}
 
-        print("WARNING: ML models are not loaded.")
-        print(
-            "The API can start, but prediction endpoints "
-            "will be unavailable."
-        )
+    if enable_legacy:
+        from backend.routes.analytics import analytics_router
+        from backend.routes.history import history_router
+        from backend.routes.map_routes import map_router
+        from backend.routes.predict import predict_router
+
+        for legacy in (predict_router, map_router, history_router, analytics_router):
+            app.include_router(legacy, prefix="/legacy", tags=["Legacy SIH synthetic demo"])
+
+        @app.middleware("http")
+        async def label_legacy(request: Request, call_next):
+            response = await call_next(request)
+            if request.url.path.startswith("/legacy/"):
+                response.headers["X-Forecast-Data-Scope"] = "legacy-synthetic-demo"
+            return response
+
+    return app
 
 
-# ---------------------------------------------------------
-# ROOT ENDPOINT
-# ---------------------------------------------------------
+app = create_app(
+    archive=ForecastArchive(offline=os.getenv("FORECAST_MODE", "offline").lower() != "live"),
+    enable_legacy=os.getenv("ENABLE_LEGACY_DEMO") == "1",
+)
 
-@app.get("/")
-def root():
-
-    return {
-        "message": "Weather Forecast Bust Detection API",
-        "status": "running",
-        "docs": "/docs"
-    }
-
-
-# ---------------------------------------------------------
-# RUN DIRECTLY
-# ---------------------------------------------------------
 
 if __name__ == "__main__":
-
     import uvicorn
 
-    uvicorn.run(
-        "backend.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True
-    )
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000)

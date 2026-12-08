@@ -1,14 +1,7 @@
 from fastapi import APIRouter, Query, HTTPException, status
 from backend.services.geojson_service import geojson_service
-from backend.services.inference import engine
 
 map_router = APIRouter()
-
-@map_router.get("/api/health")
-def health_check():
-    if engine.is_ready:
-        return {"status": "ONLINE", "models_loaded": True}
-    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Models not loaded")
 
 @map_router.get("/api/bust-map/bbox")
 def get_bust_map_bbox(

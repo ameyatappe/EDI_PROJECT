@@ -2,7 +2,7 @@ import time
 from typing import List
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from sqlalchemy.orm import Session
 
 from backend.services.inference import engine
@@ -18,23 +18,21 @@ predict_router = APIRouter()
 # =========================================================
 
 class PointRequest(BaseModel):
-    # Location
-    latitude: float = Field(default=20.0, description="Latitude")
-    longitude: float = Field(default=80.0, description="Longitude")
-
-    # ML Features
-    lead_time_days: float = Field(default=1.0, ge=0.0)
-    forecast_rain: float = Field(default=0.0, ge=0.0)
-    ensemble_spread: float = Field(default=0.0, ge=0.0)
-    pressure_zscore: float = Field(default=0.0)
-    wind_speed_10m: float = Field(default=5.0, ge=0.0)
-    spatial_pressure_anomaly: float = Field(default=0.0)
-    rain_3day_accum: float = Field(default=0.0, ge=0.0)
-    error_growth_index: float = Field(default=0.0)
+    model_config = ConfigDict(extra="forbid")
+    latitude: FiniteFloat = Field(ge=6, le=38.5)
+    longitude: FiniteFloat = Field(ge=66.5, le=100)
+    lead_time_days: FiniteFloat = Field(ge=1, le=10)
+    forecast_rain: FiniteFloat = Field(ge=0)
+    ensemble_spread: FiniteFloat = Field(ge=0)
+    pressure_zscore: FiniteFloat
+    wind_speed_10m: FiniteFloat = Field(ge=0)
+    spatial_pressure_anomaly: FiniteFloat
+    rain_3day_accum: FiniteFloat = Field(ge=0)
+    error_growth_index: FiniteFloat
 
 
 class BatchRequest(BaseModel):
-    points: List[PointRequest]
+    points: List[PointRequest] = Field(min_length=1, max_length=500)
 
 
 # =========================================================
@@ -224,8 +222,10 @@ def predict_batch(data: BatchRequest):
 
 @predict_router.get("/api/health")
 def health_check():
-
+    if not engine.is_ready:
+        raise HTTPException(503, detail="Legacy synthetic model is unavailable")
     return {
         "status": "ONLINE",
-        "models_loaded": engine.is_ready
+        "models_loaded": True,
+        "data_scope": "legacy_synthetic_demo",
     }

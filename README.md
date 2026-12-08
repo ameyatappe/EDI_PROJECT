@@ -22,3 +22,5 @@ python -B scripts/test_genuine_forecast.py -v
 ```
 
 `models/genuine-ifs-era5-v1/` holds the evaluated bundle. `genuine_forecast.py` defines the ordered feature contract, forecast-only transformation, and local inference loader. The classifier predicts whether the 24-hour absolute rainfall error relative to ERA5 exceeds 20 mm. The signed-error regressor uses ERA5 minus forecast. Keep the bundle's frozen probability threshold and its validation-fitted calibration together with the classifier.
+
+See the [backend API guide](backend/README.md) for startup, offline replay, and frontend integration.

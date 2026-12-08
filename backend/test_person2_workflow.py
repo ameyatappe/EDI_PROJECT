@@ -76,13 +76,13 @@ def test_historical_metrics():
         assert response.status_code == 200, f"Expected status 200, got {response.status_code}"
         data = response.json()
         
-        auc_roc = data.get("auc_roc", 0.0)
-        mae = data.get("mae", 999.9)
-        
-        assert auc_roc >= 0.99, f"AUC-ROC too low: {auc_roc}"
-        assert mae <= 1.05, f"MAE too high: {mae}"
-        
-        print_result("Historical Metrics Endpoint", "PASS", elapsed, f"AUC={auc_roc}, MAE={mae}")
+        overall = data["test"]["overall"]
+        auc_roc = overall["classification"]["roc_auc"]
+        assert data["version"] == "genuine-ifs-era5-v1"
+        assert overall["coverage"]["rows"] == 3220
+        assert 0 <= auc_roc <= 1
+        assert "reanalysis" in data["verification_reference"]
+        print_result("Historical Metrics Endpoint", "PASS", elapsed, f"Test ROC AUC={auc_roc:.4f}")
     except Exception as e:
         elapsed = (time.time() - start) * 1000
         print_result("Historical Metrics Endpoint", "FAIL", elapsed, str(e))

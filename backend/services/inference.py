@@ -36,6 +36,7 @@ class InferenceEngine:
         
     def load_models(self, model_dir: str):
         """Loads models from the specified directory."""
+        self.base_clf = self.calibrated_clf = self.model_reg = None
         try:
             clf_path = os.path.join(model_dir, "xgboost_bust_classifier.json")
             if os.path.exists(clf_path):
@@ -59,7 +60,7 @@ class InferenceEngine:
 
     @property
     def is_ready(self) -> bool:
-        return (self.base_clf is not None or self.calibrated_clf is not None)
+        return self.model_reg is not None and (self.base_clf is not None or self.calibrated_clf is not None)
 
     def _get_risk_level(self, prob: float) -> str:
         if prob > 0.75:
@@ -74,17 +75,17 @@ class InferenceEngine:
         Expects dictionaries containing the 8 features + latitude & longitude.
         """
         if not self.is_ready:
-            raise RuntimeError("Classifier model not loaded.")
+            raise RuntimeError("Required legacy models are not loaded.")
             
         # Extract features ensuring strict ordering
         features_list = []
         metadata_list = []
         for inp in inputs:
             metadata_list.append({
-                "latitude": inp.get("latitude", 0.0),
-                "longitude": inp.get("longitude", 0.0)
+                "latitude": inp["latitude"],
+                "longitude": inp["longitude"]
             })
-            features_list.append({k: inp.get(k, 0.0) for k in FEATURE_COLS})
+            features_list.append({k: inp[k] for k in FEATURE_COLS})
             
         df_input = pd.DataFrame(features_list)
         
@@ -95,10 +96,7 @@ class InferenceEngine:
             probs = self.base_clf.predict_proba(df_input)[:, 1]
             
         # Predict Magnitudes
-        errors = np.zeros(len(df_input))
-        if self.model_reg is not None:
-            errors = self.model_reg.predict(df_input)
-            errors = np.maximum(0.0, errors)
+        errors = np.maximum(0.0, self.model_reg.predict(df_input))
             
         results = []
         for i in range(len(df_input)):
