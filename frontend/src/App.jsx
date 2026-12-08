@@ -37,7 +37,9 @@ export default function App() {
   const health = useResource("health", api.health);
   const model = useResource("model", api.model);
   const [replayInit, setReplayInit] = useState(DEMO_INIT);
-  const mode = health.data ? (health.data.forecast_mode === "offline" ? "replay" : "current") : null;
+  const [selectedMode, setSelectedMode] = useState(null);
+  const liveEnabled = health.data?.forecast_mode === "live";
+  const mode = health.data ? (liveEnabled ? (selectedMode ?? "current") : "replay") : null;
   const requestedInit = mode === "replay" ? replayInit : null;
   const cycle = useResource(mode && (mode === "current" || requestedInit) ? `${mode}/${requestedInit}` : null,
     (signal) => api.resolveCycle(mode, requestedInit, signal));
@@ -99,6 +101,10 @@ export default function App() {
       </div></header>
       <div className="workspace">
         {["overview", "map", "forecast"].includes(page) && <div className="cycle-controls">
+          {liveEnabled && <label className="field"><span>Forecast source</span>
+            <select value={mode} onChange={(event) => setSelectedMode(event.target.value)}>
+              <option value="current">Live forecast</option><option value="replay">Historical replay</option>
+            </select></label>}
           {mode === "replay" && <label className="field"><span>Replay initialization (UTC)</span>
             <input type="date" value={replayInit} min="2024-03-14" max="2025-12-31" onChange={(event) => setReplayInit(event.target.value)} /></label>}
           {requestedInit === DEMO_INIT && <span className="pill mode">Selected historical demonstration</span>}

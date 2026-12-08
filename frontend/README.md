@@ -6,7 +6,9 @@ The cinematic intro uses a locally bundled NASA Blue Marble texture. Credit: Ret
 
 Weather backgrounds describe the selected **24-hour forecast period**. At least 0.2, 10, and 35 mm of precipitation select progressively rainier themes. Drier forecasts use 25% and 75% mean cloud-cover boundaries. These are visual conventions. The daily feed has no verified hourly weather codes or day/night flag, so the application leaves thunderstorm, fog, and clear-night themes inactive.
 
-Atmospheric photos are locally bundled illustrations for the forecast themes. Both are available under CC0. [Cirrus clouds on a sunny day, Shocksingularity](https://commons.wikimedia.org/wiki/File:Cirrus_clouds_on_a_sunny_day.jpg) · [Storm clouds and clear sky, Cristian Butacu](https://commons.wikimedia.org/wiki/File:Storm_clouds_and_clear_sky.jpg).
+Atmospheric photos are locally bundled CC0 illustrations. [Cirrus clouds on a sunny day, Shocksingularity](https://commons.wikimedia.org/wiki/File:Cirrus_clouds_on_a_sunny_day.jpg) · [BlueSkyWhiteClouds22, Raysonho](https://commons.wikimedia.org/wiki/File:BlueSkyWhiteClouds22.jpg) · [Dark Clouds in the Sky, Mitchfeatherston](https://commons.wikimedia.org/wiki/File:Dark_Clouds_in_the_Sky.jpg).
+
+When FastAPI runs with `FORECAST_MODE=live`, the Forecast source control switches between current retrieval and historical replay. Provider fallback and cache freshness appear beside the UTC initialization.
 
 From the project root, start the backend:
 

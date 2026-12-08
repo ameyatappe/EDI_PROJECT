@@ -46,10 +46,16 @@ test("a late response with the other cycle is rejected across dashboard and navi
 
 test("current resolves an older cached cycle once and pins downstream requests", async (t) => {
   const current = row({ init: "2026-12-07", mode: "current" });
-  const mock = t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ results: ["Guwahati", "Pune", "Mumbai", "Chennai", "Delhi"].map((city) => ({ ...current, city })) }));
+  const mock = t.mock.method(globalThis, "fetch", async (url) => {
+    const pinned = new URL(url, "http://localhost").searchParams.has("init");
+    const data_origin = { mode: "current", delivery: pinned ? "cache" : "cache_fallback",
+      freshness: pinned ? "recent" : "older_cycle" };
+    return Response.json({ results: ["Guwahati", "Pune", "Mumbai", "Chennai", "Delhi"].map((city) => ({ ...current, city, data_origin })) });
+  });
   const cycle = await api.resolveCycle("current", null);
-  await forCycle(cycle).dashboard(1);
+  const dashboard = await forCycle(cycle).dashboard(1);
   assert.doesNotMatch(mock.mock.calls[0].arguments[0], /init=/);
   assert.match(mock.mock.calls[1].arguments[0], /init=2026-12-07/);
+  assert.doesNotMatch(mock.mock.calls[1].arguments[0], /olderCycle/);
+  assert(dashboard.results.every((row) => row.data_origin.freshness === "older_cycle"));
 });

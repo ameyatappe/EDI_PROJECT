@@ -18,7 +18,7 @@ function WeatherIcon({ theme }) {
 }
 
 export default function Dashboard({ cities, navigate, model }) {
-  const { city, setCity, lead, setLead } = useForecastSelection();
+  const { city, setCity, lead, setLead, cycle } = useForecastSelection();
   const forecast = useForecastResource(`dashboard/${city}/${lead}`, async (client, signal) => {
     const [forecast, overview] = await Promise.all([client.forecast(city, signal), client.dashboard(lead, signal)]);
     const selected = forecast.results.find((row) => row.lead_day === lead);
@@ -35,7 +35,7 @@ export default function Dashboard({ cities, navigate, model }) {
   const flagged = rows.filter((row) => row.is_bust);
   const [theme, condition] = weatherCondition(selected);
   return <>
-    <WeatherBackground theme={theme} />
+    <WeatherBackground theme={cycle.loading || forecast.loading ? null : theme} />
     <Title title={city} description="Forecast outlook and AI-estimated bust risk.">
       <CitySelect city={city} cities={cities} onChange={setCity} />
       <LeadSelect lead={lead} onChange={setLead} />

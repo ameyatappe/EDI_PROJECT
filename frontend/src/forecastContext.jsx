@@ -11,6 +11,7 @@ export function useForecastSelection() {
 
 export function useForecastResource(key, load) {
   const { cycle } = useForecastSelection();
-  return useResource(cycle.data && key ? `${cycle.data.mode}/${cycle.data.init}/${key}` : null,
+  return useResource(cycle.data && key ?
+    `${cycle.data.mode}/${cycle.data.init}/${cycle.data.olderCycle ? "older" : "selected"}/${key}` : null,
     (signal) => load(forCycle(cycle.data), signal));
 }

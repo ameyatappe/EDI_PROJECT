@@ -13,7 +13,7 @@ export default function RiskMap({ navigate }) {
       const selected = features.find(({ properties }) => properties.city === city)?.properties;
       return <>
         <Cycle record={features[0].properties} />
-        <div className="map-grid">
+        <div className="map-grid regional-atlas">
           <Panel title="India city coverage" subtitle="Select a marker or a city to inspect its forecast.">
             <IndiaMap markers={features} city={city} onSelect={setCity}>
               {selected && <div className="map-popup" role="status" aria-label="Selected city forecast">

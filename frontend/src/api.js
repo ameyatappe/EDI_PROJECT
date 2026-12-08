@@ -48,6 +48,7 @@ export const api = {
     const cycle = { mode, init: data.results[0].forecast_init_utc.slice(0, 10) };
     if (init && init !== cycle.init) throw new Error("The requested forecast cycle is unavailable.");
     data.results.forEach((row) => assertCycle(row, cycle));
+    if (data.results[0].data_origin?.freshness === "older_cycle") cycle.olderCycle = true;
     return cycle;
   },
   history: (city, init, lead, signal) => request("history", { city, init, lead_day: lead, signal }).then(readPredictions),
@@ -64,25 +65,31 @@ function assertCycle(row, { init, mode }) {
 }
 
 export function forCycle(cycle) {
+  const query = { init: cycle.init, mode: cycle.mode };
   const read = (row, city, lead) => {
     assertCycle(row, cycle);
     if ((city && row.city !== city) || (lead && row.lead_day !== lead)) {
       throw new Error("The backend returned a different forecast selection.");
     }
+    // Explicit follow-up requests may hit a recent cache entry for an older initialization.
+    if (cycle.olderCycle) {
+      row.data_origin = { ...row.data_origin, delivery: "cache_fallback", freshness: "older_cycle" };
+    }
   };
   return {
     async dashboard(lead, signal) {
-      const data = await request("dashboard", { ...cycle, lead_day: lead, signal });
+      const data = await request("dashboard", { ...query, lead_day: lead, signal });
       data.results.forEach((row) => read(row, null, lead));
       return data;
     },
     async map(lead, signal) {
-      const data = await request("bust-map", { ...cycle, lead_day: lead, signal });
+      const data = await request("bust-map", { ...query, lead_day: lead, signal });
       data.features.forEach(({ properties }) => read(properties, null, lead));
+      if (cycle.olderCycle && data.features.length) data.data_origin = data.features[0].properties.data_origin;
       return data;
     },
     async forecast(city, signal) {
-      const data = await request(`forecast/${encodeURIComponent(city)}`, { ...cycle, signal });
+      const data = await request(`forecast/${encodeURIComponent(city)}`, { ...query, signal });
       data.results.forEach((row) => read(row, city));
       if (data.results.length !== 7 || data.results.some((row, index) => row.lead_day !== index + 1)) {
         throw new Error("The selected city forecast did not include all seven leads.");
@@ -90,7 +97,7 @@ export function forCycle(cycle) {
       return data;
     },
     async explain(city, lead, signal) {
-      const data = await request(`explain/${encodeURIComponent(city)}`, { ...cycle, lead_day: lead, signal });
+      const data = await request(`explain/${encodeURIComponent(city)}`, { ...query, lead_day: lead, signal });
       read(data.prediction, city, lead);
       return data;
     },
