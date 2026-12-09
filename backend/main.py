@@ -16,13 +16,14 @@ from backend.services.genuine import (
 logger = logging.getLogger(__name__)
 
 
-def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False):
+def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False,
+               load_regressor=True, require_history=False, cors_origins=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.genuine_service = None
         app.state.replay_ready = False
         try:
-            app.state.genuine_service = GenuineService(model_directory, archive)
+            app.state.genuine_service = GenuineService(model_directory, archive, load_regressor=load_regressor)
         except Exception:
             logger.exception("Approved genuine model bundle failed readiness checks")
         if app.state.genuine_service is not None:
@@ -49,7 +50,9 @@ def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False):
         description="Five-city ECMWF IFS forecast bust estimates relative to ERA5 reanalysis.",
         version="2.0.0", lifespan=lifespan,
     )
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+    app.state.require_history = require_history
+    app.add_middleware(CORSMiddleware, allow_origins=["*"] if cors_origins is None else cors_origins,
+                       allow_credentials=False,
                        allow_methods=["*"], allow_headers=["*"])
     app.include_router(genuine_router)
 
@@ -91,6 +94,9 @@ def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False):
 app = create_app(
     archive=ForecastArchive(offline=os.getenv("FORECAST_MODE", "offline").lower() != "live"),
     enable_legacy=os.getenv("ENABLE_LEGACY_DEMO") == "1",
+    load_regressor=os.getenv("LOAD_EXPERIMENTAL_REGRESSOR", "1") == "1",
+    require_history=os.getenv("REQUIRE_HISTORICAL_ASSETS") == "1",
+    cors_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()],
 )
 
 

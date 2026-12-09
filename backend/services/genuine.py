@@ -167,9 +167,9 @@ class ForecastArchive:
 
 
 class GenuineService:
-    def __init__(self, directory=MODEL_DIR, archive=None):
+    def __init__(self, directory=MODEL_DIR, archive=None, *, load_regressor=True):
         self.archive = archive or ForecastArchive()
-        self.model = GenuineForecastModel(directory)
+        self.model = GenuineForecastModel(directory, load_regressor=load_regressor)
         meta = self.model.metadata
         calibration = json.loads((directory / "calibration.json").read_bytes())
         self.evaluation = json.loads((directory / "evaluation.json").read_bytes())

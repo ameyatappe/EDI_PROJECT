@@ -212,7 +212,10 @@ def health(request: Request, response: Response):
     current = getattr(request.app.state, "genuine_service", None)
     model_ready = current is not None
     replay_ready = getattr(request.app.state, "replay_ready", False)
+    history_ready = model_ready and current.history is not None
     ready = model_ready and (not current.archive.offline or replay_ready)
+    if request.app.state.require_history:
+        ready = ready and replay_ready and history_ready
     if not ready:
         response.status_code = 503
     return {
@@ -220,7 +223,7 @@ def health(request: Request, response: Response):
         "models_loaded": model_ready, "model_state": "ready" if model_ready else "unavailable",
         "model_version": VERSION if model_ready else None,
         "cache_status": "available" if replay_ready else "unavailable",
-        "historical_dataset_ready": model_ready and current.history is not None,
+        "historical_dataset_ready": history_ready,
         "forecast_mode": ("offline" if current.archive.offline else "live") if model_ready else None,
     }
 

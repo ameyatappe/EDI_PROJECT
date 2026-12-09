@@ -24,6 +24,24 @@ async function request(path, { signal, ...params } = {}) {
   return data;
 }
 
+async function health(signal) {
+  if (!base) return request("health", { signal });
+
+  // Render can return an HTML wake-up page before the API process is listening.
+  const deadline = AbortSignal.timeout(90000);
+  const warmup = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  while (!warmup.aborted) {
+    try {
+      return await request("health", { signal: warmup });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (warmup.aborted) break;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+  throw new Error("The forecast backend is waking up or unavailable. Try again in a moment.");
+}
+
 function requirePrediction(row) {
   if (!row?.forecast_init_utc || !Number.isFinite(row?.bust_probability) ||
       row.bust_probability < 0 || row.bust_probability > 1 ||
@@ -40,7 +58,7 @@ function readPredictions(data) {
 }
 
 export const api = {
-  health: (signal) => request("health", { signal }),
+  health,
   model: (signal) => request("model-info", { signal }),
   async resolveCycle(mode, init, signal) {
     const data = readPredictions(await request("dashboard", { mode, init, lead_day: 1, signal }));

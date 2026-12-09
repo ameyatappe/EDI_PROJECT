@@ -8,7 +8,6 @@ from statistics import mean
 import joblib
 import numpy as np
 import pandas as pd
-from xgboost import XGBClassifier, XGBRegressor
 
 FEATURES = (
     "lead_day", "valid_month", "valid_day_of_year", "forecast_rainfall_mm",
@@ -78,7 +77,7 @@ def probabilities(model, kind, features, calibration=None):
 class GenuineForecastModel:
     """Load local, trusted Phase 3 artifacts and apply the frozen decisions."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, load_regressor=True):
         directory = Path(directory)
         self.metadata = json.loads((directory / "model_metadata.json").read_text(encoding="utf-8"))
         if (tuple(self.metadata["features"]) != FEATURES or
@@ -89,6 +88,8 @@ class GenuineForecastModel:
         self.calibration = classification["calibration"]
         self.threshold = classification["threshold"]
         if self.kind == "xgboost":
+            from xgboost import XGBClassifier
+
             self.classifier = XGBClassifier(n_jobs=2)
             self.classifier.load_model(directory / "classifier.json")
             names = self.classifier.get_booster().feature_names
@@ -96,15 +97,23 @@ class GenuineForecastModel:
             self.classifier = joblib.load(directory / "classifier.joblib")
             names = self.classifier.feature_names_in_
         self.regression = self.metadata["regression"]
-        self.regressor = XGBRegressor(n_jobs=2)
-        self.regressor.load_model(directory / "regressor.json")
-        if tuple(names) != FEATURES or tuple(self.regressor.get_booster().feature_names) != FEATURES:
-            raise ValueError("Serialized estimator feature order differs from the inference contract")
+        self.regressor = None
+        if tuple(names) != FEATURES:
+            raise ValueError("Serialized classifier feature order differs from the inference contract")
+        if load_regressor:
+            from xgboost import XGBRegressor
+
+            self.regressor = XGBRegressor(n_jobs=2)
+            self.regressor.load_model(directory / "regressor.json")
+            if tuple(self.regressor.get_booster().feature_names) != FEATURES:
+                raise ValueError("Serialized regressor feature order differs from the inference contract")
 
     def predict(self, records):
         features = feature_matrix(records)
         prob = probabilities(self.classifier, self.kind, features, self.calibration)
         if self.regression["kind"] == "xgboost":
+            if self.regressor is None:
+                raise RuntimeError("The experimental regressor was not loaded")
             error = self.regressor.predict(features)
         else:
             error = np.full(len(features), self.regression["constant_signed_error_mm"])
