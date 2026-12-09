@@ -1,5 +1,6 @@
 """API contract tests using the approved bundle and genuine Phase 2B cache."""
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -161,6 +162,80 @@ class GenuineBackendTests(unittest.TestCase):
                 self.assertEqual(archive.get("current")[2]["delivery"], "upstream")
                 self.assertEqual(archive.get("current")[2]["delivery"], "cache")
                 upstream.assert_called_once()
+
+
+    def test_invalid_upstream_uses_only_verified_stale_cache(self):
+        clock = lambda: timestamp(REPLAY_DATE) + timedelta(hours=12)
+        genuine = self.app.state.genuine_service.archive.replay_path(REPLAY_DATE).read_bytes()
+        bodies = {"malformed_json": b"[", "invalid_encoding": b"\xff", "top_level_object": b"{}"}
+        for name, change in {
+            "null_location": lambda p: p.__setitem__(0, None),
+            "duplicate_location": lambda p: p[1].__setitem__("location_id", 0),
+            "missing_coordinates": lambda p: p[0].pop("latitude"),
+            "wrong_hourly_type": lambda p: p[0].__setitem__("hourly", []),
+            "missing_units": lambda p: p[0].pop("hourly_units"),
+            "invalid_utc_offset": lambda p: p[0].__setitem__("utc_offset_seconds", False),
+            "duplicate_hour": lambda p: p[0]["hourly"]["time"].__setitem__(1, p[0]["hourly"]["time"][0]),
+            "wrong_unit": lambda p: p[0]["hourly_units"].__setitem__("wind_speed_10m", "km/h"),
+            "missing_series": lambda p: p[0]["hourly"].pop("temperature_2m"),
+            "incomplete_series": lambda p: p[0]["hourly"]["temperature_2m"].pop(),
+            "wrong_series_type": lambda p: p[0]["hourly"].__setitem__("cloud_cover", {}),
+        }.items():
+            candidate = json.loads(genuine)
+            change(candidate)
+            bodies[name] = json.dumps(candidate).encode()
+
+        for field, values in {
+            "temperature_2m": (("nan", float("nan")), ("inf", float("inf")), ("bool", True),
+                               ("string", "25"), ("overflow", 10**400)),
+            "relative_humidity_2m": (("negative", -1), ("over_100", 101)),
+            "cloud_cover": (("negative", -1), ("over_100", 101)),
+            "precipitation": (("negative", -0.1), ("implausible", 501), ("missing", None)),
+            "wind_speed_10m": (("negative", -1), ("implausible", 151)),
+            "pressure_msl": (("low", 799), ("high", 1101)),
+        }.items():
+            for name, value in values:
+                candidate = json.loads(genuine)
+                candidate[0]["hourly"][field][24] = value
+                bodies[f"{field}/{name}"] = json.dumps(candidate).encode()
+        candidate = json.loads(genuine)
+        candidate[0]["hourly"]["precipitation"][-1] = None
+        bodies["missing_after_lead_seven"] = json.dumps(candidate).encode()
+
+        with TemporaryDirectory() as temp:
+            archive = ForecastArchive(Path(temp), offline=False, clock=clock)
+            cache = archive.current_path(REPLAY_DATE)
+            replay = archive.replay_path(REPLAY_DATE)
+            replay.parent.mkdir(parents=True)
+            replay.write_bytes(genuine)
+            with TestClient(create_app(archive=archive, load_regressor=False)) as client:
+                expected = client.get("/api/dashboard?mode=replay").json()["results"]
+                for name, body in bodies.items():
+                    with self.subTest(name=name), patch(
+                        "backend.services.genuine.urlopen", side_effect=lambda *a, **k: BytesIO(body)
+                    ), patch("backend.services.genuine.sleep"):
+                        missing = client.get("/api/dashboard?mode=current")
+                        self.assertEqual(missing.status_code, 503)
+                        self.assertEqual(missing.json()["detail"]["code"], "forecast_unavailable")
+                        self.assertFalse(cache.exists())
+
+                        archive._write_cache(REPLAY_DATE, json.loads(genuine),
+                                             clock() - timedelta(hours=1))
+                        before = cache.read_bytes()
+                        response = client.get("/api/dashboard?mode=current")
+                        self.assertEqual(response.status_code, 200)
+                        for row, approved in zip(response.json()["results"], expected, strict=True):
+                            self.assertEqual(row["data_origin"]["delivery"], "cache_fallback")
+                            self.assertEqual(row["data_origin"]["freshness"], "stale")
+                            self.assertEqual(row["weather"], approved["weather"])
+                            self.assertEqual(row["bust_probability"], approved["bust_probability"])
+                        self.assertEqual(cache.read_bytes(), before)
+                        cache.unlink()
+
+                replay.write_bytes(b"[null,null,null,null,null]")
+                response = client.get("/api/dashboard?mode=replay")
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json()["detail"]["code"], "replay_invalid")
 
 
 if __name__ == "__main__":

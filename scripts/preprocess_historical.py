@@ -1,7 +1,7 @@
 """Build and validate the genuine forecast–ERA5 feature matrix from cached JSON."""
 import argparse
 from collections import Counter
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 import hashlib
 import json
 import math
@@ -14,11 +14,19 @@ import pyarrow.parquet as pq
 
 if __package__:
     from .acquire_historical import (
-        CITIES, DATA, FIRST, LAST, UNITS, atomic_write, dates, jobs, request_details,
+        DATA, FIRST, LAST, atomic_write, dates, jobs, request_details,
+    )
+    from .provider_validation import (
+        CITIES, UNITS, city_responses, decode_json, forecast_hourly, grid_distance,
+        hour_key, midnight, reference_batch, validate_values,
     )
 else:
     from acquire_historical import (
-        CITIES, DATA, FIRST, LAST, UNITS, atomic_write, dates, jobs, request_details,
+        DATA, FIRST, LAST, atomic_write, dates, jobs, request_details,
+    )
+    from provider_validation import (
+        CITIES, UNITS, city_responses, decode_json, forecast_hourly, grid_distance,
+        hour_key, midnight, reference_batch, validate_values,
     )
 
 VALIDATION_START = date(2025, 7, 1)
@@ -40,14 +48,6 @@ WINDOW = ["forecast_init_utc", "forecast_valid_utc", "accumulation_start_utc",
           "accumulation_end_utc"]
 
 
-def midnight(day):
-    return datetime.combine(day, time.min, tzinfo=UTC)
-
-
-def hour_key(stamp):
-    return stamp.replace(tzinfo=None).isoformat(timespec="minutes")
-
-
 def cache_file(kind, start, end):
     return DATA / "cache" / kind / f"{start}_{end}.json"
 
@@ -56,53 +56,7 @@ def load_cache(kind, start, end):
     path = cache_file(kind, start, end)
     if not path.exists():
         return None
-    return json.loads(path.read_bytes())
-
-
-def grid_distance(a, b):
-    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
-    hav = (math.sin((lat2 - lat1) / 2) ** 2 +
-           math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
-    return 6371 * 2 * math.asin(math.sqrt(hav))
-
-
-def city_responses(payload):
-    if not isinstance(payload, list) or len(payload) != len(CITIES):
-        raise ValueError("location_count")
-    for i, ((city, coords), response) in enumerate(zip(CITIES.items(), payload, strict=True)):
-        if response.get("location_id", i) != i:
-            raise ValueError("location_order")
-        lat, lon = response.get("latitude"), response.get("longitude")
-        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (lat, lon)):
-            raise ValueError("invalid_grid")
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            raise ValueError("invalid_grid")
-        grid = (lat, lon)
-        if grid_distance(coords, grid) > 50:
-            raise ValueError("grid_too_far_from_requested_city")
-        yield city, response, grid
-
-
-def hourly_values(response, start, count, required):
-    if response.get("utc_offset_seconds") != 0:
-        raise ValueError("non_utc_data")
-    expected = [hour_key(start + timedelta(hours=i)) for i in range(count)]
-    actual = response["hourly"].get("time")
-    if actual != expected:
-        raise ValueError("invalid_hourly_axis")
-    for field, unit in required.items():
-        if response["hourly_units"].get(field) != unit:
-            raise ValueError("unit_mismatch")
-        if len(response["hourly"].get(field, [])) != count:
-            raise ValueError("invalid_series_length")
-    return response["hourly"]
-
-
-def validate_values(values, precipitation=False):
-    if any(not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
-        raise ValueError("missing_or_nonfinite_values")
-    if precipitation and any(v < 0 for v in values):
-        raise ValueError("negative_precipitation")
+    return decode_json(path.read_bytes())
 
 
 def partition(init):
@@ -131,10 +85,10 @@ def make_record(city, init, lead, forecast, reference, forecast_grid, reference_
     ref_grids = {row[1] for row in reference_rows}
     if len(ref_grids) != 1 or reference_grid not in ref_grids:
         raise ValueError("reference_grid_changed_within_window")
-    validate_values(ref_rain, precipitation=True)
+    validate_values(ref_rain, field="precipitation")
     fields = {field: forecast[field][window] for field in UNITS}
     for field, series in fields.items():
-        validate_values(series, precipitation=(field == "precipitation"))
+        validate_values(series, field=field)
     observed = math.fsum(ref_rain)
     predicted = math.fsum(fields["precipitation"])
     distance = grid_distance(forecast_grid, reference_grid)
@@ -171,12 +125,7 @@ def reference_index(start):
             payload = load_cache(kind, first, last)
             if payload is None:
                 raise ValueError("missing_cache")
-            batch = []
-            for city, response, grid in city_responses(payload):
-                hours = hourly_values(response, midnight(first),
-                                      24 * ((last - first).days + 1), {"precipitation": "mm"})
-                batch.append((city, hours, grid))
-            for city, hours, grid in batch:
+            for city, (hours, grid) in reference_batch(payload, first, last).items():
                 if index[city].keys() & set(hours["time"]):
                     raise RuntimeError("overlapping ERA5 cache chunks")
                 index[city].update(zip(hours["time"],
@@ -204,7 +153,7 @@ def build(start):
         init = midnight(day)
         for city, response, grid in responses:
             try:
-                hourly = hourly_values(response, init, 192, UNITS)
+                hourly = forecast_hourly(response, day)
             except (KeyError, TypeError, ValueError) as error:
                 rejected.append({"cycle": str(day), "city": city, "reason": str(error), "rows": 7})
                 continue

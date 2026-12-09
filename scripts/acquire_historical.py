@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 import json
+from http.client import IncompleteRead
 from pathlib import Path
 from threading import Lock
 import time
@@ -10,19 +11,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+if __package__:
+    from .provider_validation import CITIES, UNITS, decode_json, forecast_batch, reference_batch
+else:
+    from provider_validation import CITIES, UNITS, decode_json, forecast_batch, reference_batch
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data_processed" / "genuine_open_meteo"
 FIRST = date(2024, 3, 14)
 LAST = date(2025, 12, 31)
-CITIES = {
-    "Pune": (18.5204, 73.8567), "Mumbai": (19.0760, 72.8777),
-    "Delhi": (28.6139, 77.2090), "Chennai": (13.0827, 80.2707),
-    "Guwahati": (26.1445, 91.7362),
-}
-UNITS = {
-    "precipitation": "mm", "temperature_2m": "°C", "relative_humidity_2m": "%",
-    "pressure_msl": "hPa", "wind_speed_10m": "m/s", "cloud_cover": "%",
-}
 FORECAST = "https://single-runs-api.open-meteo.com/v1/forecast"
 REFERENCE = "https://archive-api.open-meteo.com/v1/archive"
 BUDGET = 100_000_000
@@ -99,9 +96,9 @@ class Acquisition:
                 now = time.monotonic()
                 if now >= self.deadline:
                     return "time_limit"
-                if self.downloaded + self.reserved + BODY_LIMIT > BUDGET:
+                if self.downloaded + self.reserved + BODY_LIMIT + 1 > BUDGET:
                     return "byte_limit"
-                self.reserved += BODY_LIMIT
+                self.reserved += BODY_LIMIT + 1
                 slot = max(now, self.next_request)
                 self.next_request = slot + 0.75
             time.sleep(max(0, slot - time.monotonic()))
@@ -110,27 +107,18 @@ class Acquisition:
             try:
                 with urlopen(url, timeout=18) as response:
                     status = response.status
-                    body = response.read(BODY_LIMIT)
-                payload = json.loads(body)
-                if not isinstance(payload, list) or len(payload) != len(CITIES):
-                    raise ValueError("expected five location responses")
-                required = UNITS if kind == "forecast" else {"precipitation": "mm"}
-                incomplete = []
-                for city, result in zip(CITIES, payload, strict=True):
-                    hourly = result.get("hourly", {})
-                    count = 192 if kind == "forecast" else 24 * ((last - first).days + 1)
-                    if len(hourly.get("time", [])) != count or any(
-                        len(hourly.get(field, [])) != count or
-                        result.get("hourly_units", {}).get(field) != unit or
-                        None in (hourly.get(field, [])[1:169] if kind == "forecast"
-                                 else hourly.get(field, []))
-                        for field, unit in required.items()
-                    ):
-                        incomplete.append(city)
+                    body = response.read(BODY_LIMIT + 1)
+                if len(body) > BODY_LIMIT:
+                    raise ValueError("oversized forecast or reference response")
+                payload = decode_json(body)
+                if kind == "forecast":
+                    forecast_batch(payload, first)
+                else:
+                    reference_batch(payload, first, last)
                 atomic_write(path, body)
                 self.record(**identity, outcome="cached_response",
                             attempt=attempt, status=status, bytes=len(body),
-                            incomplete_cities=incomplete)
+                            incomplete_cities=[])
                 return "saved"
             except HTTPError as error:
                 status = error.code
@@ -141,12 +129,12 @@ class Acquisition:
                 if retry_after.isdecimal():
                     delay = max(delay, int(retry_after))
                 detail = body.decode(errors="replace")[:300]
-            except (URLError, TimeoutError, OSError, ValueError) as error:
+            except (URLError, OSError, IncompleteRead, ValueError) as error:
                 detail = str(error)[:300]
             finally:
                 with self.lock:
                     self.downloaded += len(body)
-                    self.reserved -= BODY_LIMIT
+                    self.reserved -= BODY_LIMIT + 1
             self.record(**identity, outcome="failed_attempt", status=status,
                         attempt=attempt, detail=detail, bytes=len(body))
             if not retry:

@@ -1,14 +1,18 @@
 """Targeted checks using genuine cached pilot responses and boundary cases."""
 from datetime import date, timedelta
+import json
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from acquire_historical import Acquisition, FIRST, UNITS, jobs, request_details
+from acquire_historical import Acquisition, FIRST, jobs, request_details
 from preprocess_historical import (
-    FEATURES, TARGET_COLUMNS, TEST_START, VALIDATION_START, city_responses,
-    hourly_values, load_cache, make_record, midnight, partition, validate_values,
+    FEATURES, TARGET_COLUMNS, TEST_START, VALIDATION_START, build, city_responses,
+    load_cache, make_record, midnight, partition, reference_index, validate_values,
 )
+from provider_validation import forecast_hourly, hourly_values
 
 
 class HistoricalPreprocessingTests(unittest.TestCase):
@@ -46,7 +50,7 @@ class HistoricalPreprocessingTests(unittest.TestCase):
     def test_missing_and_negative_rainfall_are_rejected(self):
         for rejected in ([None], [float("nan")], [float("inf")], [-0.1]):
             with self.subTest(rejected=rejected), self.assertRaises(ValueError):
-                validate_values(rejected, precipitation=True)
+                validate_values(rejected, field="precipitation")
 
     def test_genuine_day_one_and_day_seven_windows(self):
         forecasts = load_cache("forecast", FIRST, FIRST)
@@ -58,7 +62,7 @@ class HistoricalPreprocessingTests(unittest.TestCase):
             city, forecast, grid = forecast_item
             ref_city, ref, ref_grid = ref_item
             self.assertEqual(city, ref_city)
-            hours = hourly_values(forecast, init, 192, UNITS)
+            hours = forecast_hourly(forecast, FIRST)
             ref_hours = hourly_values(ref, init, 336, {"precipitation": "mm"})
             ref_lookup = {key: (value, ref_grid) for key, value
                           in zip(ref_hours["time"], ref_hours["precipitation"], strict=True)}
@@ -81,11 +85,48 @@ class HistoricalPreprocessingTests(unittest.TestCase):
         forecast = forecasts[0]
         forecast["hourly_units"]["precipitation"] = "m"
         with self.assertRaisesRegex(ValueError, "unit_mismatch"):
-            hourly_values(forecast, midnight(FIRST), 192, UNITS)
+            forecast_hourly(forecast, FIRST)
         forecast["hourly_units"]["precipitation"] = "mm"
         forecast["hourly"]["time"][1] = forecast["hourly"]["time"][0]
         with self.assertRaisesRegex(ValueError, "invalid_hourly_axis"):
-            hourly_values(forecast, midnight(FIRST), 192, UNITS)
+            forecast_hourly(forecast, FIRST)
+
+
+    def test_invalid_historical_payload_is_not_cached_or_used_in_dataset(self):
+        last = FIRST + timedelta(days=13)
+        forecast = load_cache("forecast", FIRST, FIRST)
+        reference = load_cache("reference", FIRST, last)
+        if forecast is None or reference is None:
+            self.skipTest("requires genuine cached pilot responses")
+        forecast[0]["hourly"]["pressure_msl"][24] = 100000
+        reference[0]["hourly"]["precipitation"][24] = -0.1
+
+        for job, payload in ((("forecast", FIRST, FIRST), forecast),
+                             (("reference", FIRST, last), reference)):
+            with self.subTest(kind=job[0]), TemporaryDirectory() as temp, patch(
+                "acquire_historical.DATA", Path(temp)
+            ), patch("acquire_historical.time.sleep"), patch("acquire_historical.urlopen") as network:
+                response = network.return_value.__enter__.return_value
+                response.status = 200
+                response.read.return_value = json.dumps(payload).encode()
+                result = Acquisition(FIRST).fetch(job)
+                self.assertEqual(result, "failed")
+                self.assertFalse(list((Path(temp) / "cache").rglob("*.json")))
+
+        with patch("preprocess_historical.jobs", return_value=[("reference", FIRST, last)]), patch(
+            "preprocess_historical.load_cache", return_value=reference
+        ):
+            index, missing = reference_index(FIRST)
+        self.assertTrue(all(not hours for hours in index.values()))
+        self.assertIn("out_of_range: precipitation", missing[0]["reason"])
+
+        with patch("preprocess_historical.reference_index", return_value=(index, missing)), patch(
+            "preprocess_historical.dates", return_value=[FIRST]
+        ), patch("preprocess_historical.load_cache", return_value=forecast):
+            frame, _, _, _, rejected = build(FIRST)
+        self.assertTrue(frame.empty)
+        self.assertTrue(any(row["rows"] == 7 and "out_of_range: pressure_msl" in row["reason"]
+                            for row in rejected))
 
 
 if __name__ == "__main__":

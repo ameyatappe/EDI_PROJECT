@@ -1,6 +1,7 @@
 """Serve the frozen deterministic IFS/ERA5 demonstration model."""
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
+from http.client import IncompleteRead
 import json
 import logging
 import math
@@ -16,8 +17,8 @@ import numpy as np
 import pandas as pd
 
 from genuine_forecast import BUST_MM, FEATURES, GenuineForecastModel, feature_matrix, probabilities
-from scripts.acquire_historical import CITIES, DATA, UNITS, request_details
-from scripts.preprocess_historical import city_responses, hourly_values
+from scripts.acquire_historical import DATA, request_details
+from scripts.provider_validation import CITIES, decode_json, forecast_batch
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "models" / "genuine-ifs-era5-v1"
@@ -59,26 +60,15 @@ class ForecastArchive:
     def current_path(self, day):
         return self.directory / "current_cache" / f"{day}.json"
 
-    def _decode(self, day, payload):
-        records = {}
-        for city, response, grid in city_responses(payload):
-            data = hourly_values(response, timestamp(day), 192, UNITS)
-            if any(
-                value is None or not isinstance(value, (float, int)) or not math.isfinite(value)
-                or (field == "precipitation" and value < 0)
-                for field in UNITS for value in data[field][1:169]
-            ):
-                raise ValueError("required forecast hours are incomplete")
-            records[city] = (data, grid)
-        return records
-
     def _cached_current(self, day):
         try:
-            payload = json.loads(self.current_path(day).read_bytes())
+            payload = decode_json(self.current_path(day).read_bytes())
+            if not isinstance(payload, dict) or not isinstance(payload.get("fetched_at"), str):
+                return None
             fetched = datetime.fromisoformat(payload["fetched_at"])
             if fetched.utcoffset() != timedelta(0) or fetched > self.clock():
                 raise ValueError("invalid cache timestamp")
-            return self._decode(day, payload["response"]), fetched
+            return forecast_batch(payload["response"], day), fetched
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -91,15 +81,15 @@ class ForecastArchive:
                     content = response.read(500_001)
                 if len(content) > 500_000:
                     raise ValueError("oversized forecast response")
-                payload = json.loads(content)
-                records = self._decode(day, payload)
+                payload = decode_json(content)
+                records = forecast_batch(payload, day)
                 return records, payload, self.clock()
             except HTTPError as error:
                 retry = error.code in (408, 429) or error.code >= 500
                 error.close()
                 if not retry or error.code == 429:
                     break
-            except (URLError, OSError, ValueError, KeyError, TypeError):
+            except (URLError, OSError, IncompleteRead, ValueError):
                 pass
             if attempt == 0:
                 sleep(0.25)
@@ -123,7 +113,7 @@ class ForecastArchive:
         if mode == "replay":
             day = day or REPLAY_DATE
             try:
-                records = self._decode(day, json.loads(self.replay_path(day).read_bytes()))
+                records = forecast_batch(decode_json(self.replay_path(day).read_bytes()), day)
             except FileNotFoundError as error:
                 raise ForecastError(404, "replay_not_found", "No genuine cached forecast for this replay date.") from error
             except (ValueError, OSError, KeyError, TypeError) as error:
