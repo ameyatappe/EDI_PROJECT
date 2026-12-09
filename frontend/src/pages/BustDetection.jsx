@@ -1,7 +1,7 @@
 import React from "react";
 import { useForecastResource, useForecastSelection } from "../forecastContext";
 import LeadTimeGraph from "../components/LeadTimeGraph";
-import { CitySelect, Cycle, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
+import { CitySelect, Cycle, ForecastWindow, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
 
 const labels = {
   lead_day: ["Forecast lead", "days"], valid_month: ["Valid month", ""], valid_day_of_year: ["Valid day of year", ""],
@@ -59,7 +59,7 @@ export default function BustDetection({ cities }) {
       if (!rows.length) return <div className="state">No forecasts are available for this city.</div>;
       const selected = rows.find((row) => row.lead_day === lead);
       return <>
-        <Cycle record={rows[0]} />
+        <Cycle record={selected || rows[0]} />
         <div className="two-col">
           <Panel title="Daily forecast rainfall" subtitle="24-hour accumulation · mm"><LeadTimeGraph metric="forecast_rainfall_mm" rows={rows} lead={lead} onSelect={setLead} /></Panel>
           <Panel title="Calibrated bust probability" subtitle="Probability of an absolute 24-hour error above 20 mm relative to ERA5"><LeadTimeGraph metric="bust_probability" rows={rows} lead={lead} onSelect={setLead} /></Panel>
@@ -68,7 +68,7 @@ export default function BustDetection({ cities }) {
           <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Valid through</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.lead_day} className={row.lead_day === lead ? "row-selected" : undefined}>
               <th scope="row"><button className="text-button" aria-pressed={row.lead_day === lead} onClick={() => setLead(row.lead_day)}>Day {row.lead_day}</button></th>
-              <td>{utc(row.forecast_valid_utc)}</td><td>{number(row.forecast_rainfall_mm)} mm</td><td>{percentage(row.bust_probability)}</td><td><Risk row={row} /></td>
+              <td>{utc(row.forecast_valid_utc)}{row.data_origin.mode === "current" && <ForecastWindow record={row} onlyElapsed />}</td><td>{number(row.forecast_rainfall_mm)} mm</td><td>{percentage(row.bust_probability)}</td><td><Risk row={row} /></td>
             </tr>)}</tbody></table></div>
         </Panel>
         {selected && <Explain row={selected} />}

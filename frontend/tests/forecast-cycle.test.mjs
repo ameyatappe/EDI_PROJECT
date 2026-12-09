@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api, forCycle } from "../src/api.js";
+import { forecastWindowStatus } from "../src/forecastTiming.js";
 
 const demo = { init: "2025-11-01", mode: "replay" };
 function row({ init = demo.init, lead = 1, city = "Guwahati", mode = "historical_replay" } = {}) {
@@ -58,4 +59,19 @@ test("current resolves an older cached cycle once and pins downstream requests",
   assert.match(mock.mock.calls[1].arguments[0], /init=2026-12-07/);
   assert.doesNotMatch(mock.mock.calls[1].arguments[0], /olderCycle/);
   assert(dashboard.results.every((row) => row.data_origin.freshness === "older_cycle"));
+});
+
+test("forecast validity advances independently of a recent retrieval", () => {
+  const window = {
+    accumulation_start_utc: "2026-12-09T00:00:00Z",
+    accumulation_end_utc: "2026-12-10T00:00:00Z",
+    forecast_window_status: "upcoming",
+    data_origin: { retrieval_freshness: "recent" },
+  };
+  const start = Date.parse(window.accumulation_start_utc);
+  const end = Date.parse(window.accumulation_end_utc);
+  assert.equal(forecastWindowStatus(window, start - 1), "upcoming");
+  assert.equal(forecastWindowStatus(window, start), "in_progress");
+  assert.equal(forecastWindowStatus(window, end), "elapsed");
+  assert.equal(forecastWindowStatus({ ...window, forecast_window_status: "elapsed" }, start), "elapsed");
 });

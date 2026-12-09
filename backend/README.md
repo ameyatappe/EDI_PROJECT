@@ -8,7 +8,11 @@ python -B -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
 Open Swagger at `http://127.0.0.1:8000/docs` or use `/openapi.json` for request and response schemas. The default is offline replay of the genuine 2025-11-01 00:00 UTC cycle. The existing Phase 2B forecast cache and Parquet file under `data_processed/genuine_open_meteo/` supply replay and history. Startup checks the model bundle and the historical dataset digest. Model inference, replay, and history perform no database writes.
 
-For current forecasts, start a new process with `$env:FORECAST_MODE = "live"`. The service selects a recent explicitly initialized 00:00 UTC cycle. Without an explicit date it uses an eight-hour publication buffer. The chosen initialization and valid windows are included in every response. A live response may use the 15-minute cache or a marked stale fallback for the requested cycle. When the date is omitted, it may also use one of the previous two cached cycles after upstream failure. Replay always reads the Phase 2B archive and accepts only dates present there.
+For current forecasts, start a new process with `$env:FORECAST_MODE = "live"`. The service selects a recent explicitly initialized 00:00 UTC cycle. Without an explicit date it uses an eight-hour publication buffer. The chosen initialization and valid windows are included in every response. A live response may use the 15-minute cache or a marked stale fallback for the requested cycle. When the date is omitted, it may also use one of the previous two cached cycles while the requested cycle refreshes or is unavailable. Replay always reads the Phase 2B archive and accepts only dates present there.
+
+The live cache coordinates one refresh per cycle per process and serves eligible fallback immediately. Forecast requests share one 10-second provider deadline, including batch requests and retries. Upstream calls make at most two attempts, with a 30-second cooldown after failure. Structured log events report attempts, latency, cache hits, and fallback.
+
+`initialization_age_seconds` and `data_origin.retrieval_age_seconds` are snapshots at response time for current forecasts. `data_origin.retrieval_freshness` describes the retrieval independently of older-cycle fallback. `forecast_window_status` is `upcoming`, `in_progress`, or `elapsed` based on the 24-hour accumulation interval. A recent retrieval can contain elapsed forecast windows.
 
 ## Canonical routes
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { useForecastResource, useForecastSelection } from "../forecastContext";
-import { CitySelect, Cycle, LeadSelect, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
+import { CitySelect, Cycle, ForecastWindow, LeadSelect, Panel, Resource, Risk, Title, number, percentage, utc } from "../components/ForecastUI";
 import WeatherBackground from "../components/WeatherBackground";
 import LeadTimeGraph from "../components/LeadTimeGraph";
 import { weatherCondition } from "../weather";
@@ -63,7 +63,8 @@ export default function Dashboard({ cities, navigate, model }) {
           <div className="daily-strip">{results.map((row) => <button key={row.lead_day} aria-pressed={row.lead_day === lead} onClick={() => setLead(row.lead_day)}>
             <strong>D{row.lead_day}</strong><WeatherIcon theme={weatherCondition(row)[0]} />
             <span aria-label="High and low temperatures">{Number.isFinite(row.weather?.temperature_max_c) ? `${number(row.weather.temperature_max_c, 0)}°` : "—"} <em>{Number.isFinite(row.weather?.temperature_min_c) ? `${number(row.weather.temperature_min_c, 0)}°` : "—"}</em></span>
-            <small>{number(row.forecast_rainfall_mm)} mm</small><span className="sr-only">{weatherCondition(row)[1]}</span>
+            <small>{number(row.forecast_rainfall_mm)} mm</small>
+            {row.data_origin.mode === "current" && <ForecastWindow record={row} onlyElapsed />}<span className="sr-only">{weatherCondition(row)[1]}</span>
           </button>)}</div>
         </Panel>
         <Panel title="Seven-day AI risk" subtitle="Calibrated bust probability and classification threshold.">

@@ -117,6 +117,7 @@
 .daily-strip button { display:grid; justify-items:center; gap:7px; font-size:12px; padding:8px 0; background:transparent; color:#e4f1fc; border:1px solid transparent; border-radius:11px; }
 .daily-strip button:hover, .daily-strip button[aria-pressed=true] { border-color:#a5c3d978; background:#85b5dc31; }
 .daily-strip small { white-space:nowrap; font-size:10px; }
+.window-elapsed { display:block; color:#ffdb9c; font-size:.75rem; }
 .weather-symbol { width:28px; height:28px; }
 .symbol-sun { stroke:#f4c779; }
 .symbol-cloud { fill:#9db7cdbf; stroke:#e5f0ff; }

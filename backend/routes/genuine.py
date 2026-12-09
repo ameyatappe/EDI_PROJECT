@@ -74,6 +74,8 @@ class DataOrigin(BaseModel):
     delivery: str
     freshness: str
     fetched_at_utc: datetime | None
+    retrieval_age_seconds: int | None = None
+    retrieval_freshness: Literal["recent", "stale"] | None = None
 
 
 class Grid(BaseModel):
@@ -98,6 +100,8 @@ class Prediction(BaseModel):
     forecast_grid: Grid | None
     forecast_init_utc: datetime
     forecast_valid_utc: datetime
+    initialization_age_seconds: int | None
+    forecast_window_status: Literal["elapsed", "in_progress", "upcoming"]
     accumulation_start_utc: datetime
     accumulation_end_utc: datetime
     lead_day: Lead
@@ -184,6 +188,7 @@ def service(request):
 
 
 def score_points(current, points):
+    deadline = current.archive.deadline()
     requested = {}
     items = []
     for point in points:
@@ -195,7 +200,7 @@ def score_points(current, points):
             continue
         key = (point.mode, point.init)
         if key not in requested:
-            requested[key] = current.archive.get(*key)
+            requested[key] = current.archive.get(*key, deadline=deadline)
         day, forecast, origin = requested[key]
         hourly, grid = forecast[point.city]
         features = forecast_features(hourly, timestamp(day), point.lead_day)

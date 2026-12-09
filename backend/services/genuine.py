@@ -1,4 +1,6 @@
 """Serve the frozen deterministic IFS/ERA5 demonstration model."""
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 from http.client import IncompleteRead
@@ -7,9 +9,9 @@ import logging
 import math
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Lock
-from time import sleep
-from urllib.error import HTTPError, URLError
+from threading import BoundedSemaphore, Lock, Thread
+from time import monotonic, sleep
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -28,7 +30,11 @@ SOURCE = "Open-Meteo Single Runs API / ECMWF IFS HRES (ecmwf_ifs)"
 REFERENCE = "ECMWF ERA5 gridded reanalysis via Open-Meteo"
 SCOPE = "EDI demonstration for five evaluated cities and leads 1–7"
 CACHE_TTL = timedelta(minutes=15)
-logger = logging.getLogger(__name__)
+REQUEST_BUDGET_SECONDS = 10
+ATTEMPT_TIMEOUT_SECONDS = 3.5
+OUTAGE_COOLDOWN_SECONDS = 30
+MAX_RESPONSE_BYTES = 500_000
+logger = logging.getLogger("uvicorn.error.forsure.forecast")
 
 
 class ForecastError(Exception):
@@ -47,12 +53,44 @@ def probability_fields(probability, threshold):
             "risk_level": "BUST_FLAGGED" if flagged else "BELOW_THRESHOLD"}
 
 
+@dataclass
+class CycleRefresh:
+    lock: Lock = field(default_factory=Lock)
+    flight: Future | None = None
+    retry_at: float = 0
+    cached: tuple | None = None
+
+
+def log_event(event, day, **fields):
+    logger.info("%s", json.dumps({"event": event, "cycle": str(day), **fields}))
+
+
+def unavailable():
+    return ForecastError(503, "forecast_unavailable", "The requested initialized IFS cycle is unavailable.")
+
+
 class ForecastArchive:
-    def __init__(self, directory=DATA, offline=True, clock=None):
+    def __init__(self, directory=DATA, offline=True, clock=None, *, ticker=monotonic):
         self.directory = directory
         self.offline = offline
         self.clock = clock or (lambda: datetime.now(UTC))
-        self.lock = Lock()
+        self.ticker = ticker
+        self._cycles = {}
+        self._registry_lock = Lock()
+        # Another caller can wait on a flight, but no provider work is queued.
+        self._worker_slots = BoundedSemaphore(4)
+
+    def deadline(self):
+        return self.ticker() + REQUEST_BUDGET_SECONDS
+
+    def _state(self, day, oldest):
+        with self._registry_lock:
+            for expired in tuple(self._cycles):
+                if expired < oldest:
+                    del self._cycles[expired]
+            if day not in self._cycles:
+                self._cycles[day] = CycleRefresh()
+            return self._cycles[day]
 
     def replay_path(self, day):
         return self.directory / "cache" / "forecast" / f"{day}_{day}.json"
@@ -72,28 +110,98 @@ class ForecastArchive:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def _download(self, day):
+    def _download(self, day, deadline=None):
+        deadline = self.deadline() if deadline is None else deadline
         endpoint, params = request_details("forecast", day, day)
         url = endpoint + "?" + urlencode(params)
-        for attempt in range(2):
+        for attempt in (1, 2):
+            started = self.ticker()
+            remaining = deadline - started
+            if remaining <= 0:
+                break
+            log_event("provider_attempt", day, attempt=attempt)
             try:
-                with urlopen(url, timeout=5) as response:
-                    content = response.read(500_001)
-                if len(content) > 500_000:
-                    raise ValueError("oversized forecast response")
+                with urlopen(url, timeout=min(ATTEMPT_TIMEOUT_SECONDS, remaining)) as response:
+                    content = bytearray()
+                    while True:
+                        if self.ticker() >= deadline:
+                            raise TimeoutError("provider deadline")
+                        chunk = response.read1(min(65536, MAX_RESPONSE_BYTES + 1 - len(content)))
+                        if not chunk:
+                            break
+                        content.extend(chunk)
+                        if len(content) > MAX_RESPONSE_BYTES:
+                            raise ValueError("oversized forecast response")
                 payload = decode_json(content)
                 records = forecast_batch(payload, day)
+                if self.ticker() >= deadline:
+                    raise TimeoutError("provider deadline")
+                log_event("provider_result", day, attempt=attempt, outcome="success",
+                          latency_ms=round((self.ticker() - started) * 1000))
                 return records, payload, self.clock()
             except HTTPError as error:
-                retry = error.code in (408, 429) or error.code >= 500
+                failure = f"http_{error.code}"
+                retry = error.code == 408 or error.code >= 500
                 error.close()
-                if not retry or error.code == 429:
-                    break
-            except (URLError, OSError, IncompleteRead, ValueError):
-                pass
-            if attempt == 0:
-                sleep(0.25)
-        raise ForecastError(503, "forecast_unavailable", "The requested initialized IFS cycle is unavailable.")
+            except (OSError, IncompleteRead, ValueError) as error:
+                failure, retry = type(error).__name__, True
+            log_event("provider_result", day, attempt=attempt, outcome="failure", reason=failure,
+                      latency_ms=round((self.ticker() - started) * 1000))
+            if not retry or attempt == 2 or self.ticker() + 0.25 >= deadline:
+                break
+            sleep(0.25)
+        raise unavailable()
+
+    def _refresh(self, day, state, flight, deadline):
+        started = self.ticker()
+        cached = None
+        try:
+            records, payload, fetched = self._download(day, deadline)
+            if self.ticker() >= deadline:
+                raise unavailable()
+            try:
+                self._write_cache(day, payload, fetched)
+            except OSError:
+                log_event("cache_write_failed", day)
+            cached = records, fetched
+        except ForecastError:
+            pass
+        except Exception:
+            logger.exception("Unexpected forecast refresh failure for %s", day)
+        finally:
+            with state.lock:
+                if cached is not None:
+                    state.cached = cached
+                    state.retry_at = 0
+                else:
+                    state.retry_at = self.ticker() + OUTAGE_COOLDOWN_SECONDS
+                flight.set_result(cached)
+                state.flight = None
+                self._worker_slots.release()
+            log_event("refresh_finished", day, outcome="success" if cached else "cooldown",
+                      latency_ms=round((self.ticker() - started) * 1000))
+
+    def _plan_refresh(self, day, state, deadline):
+        with state.lock:
+            cached = state.cached or self._cached_current(day)
+            if cached and self.clock() - cached[1] <= CACHE_TTL:
+                return cached, None, "cache_hit"
+            if state.flight is not None:
+                return cached, state.flight, "refreshing"
+            now = self.ticker()
+            if now < state.retry_at:
+                return cached, None, "cooldown"
+            if now >= deadline or not self._worker_slots.acquire(blocking=False):
+                return cached, None, "refresh_unavailable"
+            flight = Future()
+            state.flight = flight
+            try:
+                Thread(target=self._refresh, args=(day, state, flight, deadline), daemon=True).start()
+            except RuntimeError:
+                state.flight = None
+                self._worker_slots.release()
+                return cached, None, "refresh_unavailable"
+            return cached, flight, "refreshing"
 
     def _write_cache(self, day, payload, fetched):
         path = self.current_path(day)
@@ -108,7 +216,7 @@ class ForecastArchive:
             finally:
                 temporary.unlink(missing_ok=True)
 
-    def get(self, mode=None, day=None):
+    def get(self, mode=None, day=None, *, deadline=None):
         mode = mode or ("replay" if self.offline else "current")
         if mode == "replay":
             day = day or REPLAY_DATE
@@ -129,26 +237,37 @@ class ForecastArchive:
                                 "Current mode accepts recent UTC cycles. Use replay for the historical cache.")
         if self.offline:
             raise ForecastError(503, "offline_mode", "Current retrieval is disabled in offline demonstration mode.")
-        with self.lock:
-            cached = self._cached_current(requested)
-            if cached and now - cached[1] <= CACHE_TTL:
-                return requested, cached[0], self._current_meta("cache", "recent", cached[1])
+        deadline = self.deadline() if deadline is None else deadline
+        oldest = latest - timedelta(days=2)
+        state = self._state(requested, oldest)
+        cached, flight, reason = self._plan_refresh(requested, state, deadline)
+        if reason == "cache_hit":
+            log_event("cache_hit", requested, freshness="recent")
+            return requested, cached[0], self._current_meta("cache", "recent", cached[1])
+        if cached:
+            log_event("stale_fallback", requested, reason=reason)
+            return requested, cached[0], self._current_meta("cache_fallback", "stale", cached[1])
+        if day is None:
+            for previous in (requested - timedelta(days=1), requested - timedelta(days=2)):
+                previous_state = self._state(previous, oldest)
+                with previous_state.lock:
+                    older = previous_state.cached or self._cached_current(previous)
+                if older:
+                    log_event("stale_fallback", requested, reason=reason, served_cycle=str(previous))
+                    return previous, older[0], self._current_meta("cache_fallback", "older_cycle", older[1])
+        if flight is not None:
             try:
-                records, payload, fetched = self._download(requested)
-                try:
-                    self._write_cache(requested, payload, fetched)
-                except OSError:
-                    logger.warning("Could not save current forecast cache", exc_info=True)
-                return requested, records, self._current_meta("upstream", "fresh", fetched)
-            except ForecastError:
-                if cached:
-                    return requested, cached[0], self._current_meta("cache_fallback", "stale", cached[1])
-                if day is None:
-                    for previous in (requested - timedelta(days=1), requested - timedelta(days=2)):
-                        older = self._cached_current(previous)
-                        if older:
-                            return previous, older[0], self._current_meta("cache_fallback", "older_cycle", older[1])
-                raise
+                result = flight.result(timeout=max(0, deadline - self.ticker()))
+            except FutureTimeout:
+                reason = "deadline"
+                log_event("refresh_wait_timeout", requested)
+            else:
+                if result is not None:
+                    records, fetched = result
+                    return requested, records, self._current_meta("upstream", "fresh", fetched)
+                reason = "refresh_failed"
+        log_event("current_unavailable", requested, reason=reason)
+        raise unavailable()
 
     @staticmethod
     def _current_meta(delivery, freshness, fetched):
@@ -210,12 +329,24 @@ class GenuineService:
         return result
 
     def result(self, city, day, lead, features, probability, origin, grid=None):
-        end = timestamp(day) + timedelta(days=lead)
+        initialized = timestamp(day)
+        end = initialized + timedelta(days=lead)
+        start = end - timedelta(days=1)
+        now = self.archive.clock()
+        window = "elapsed" if now >= end else "upcoming" if now < start else "in_progress"
+        initialization_age = None
+        if origin["mode"] == "current":
+            initialization_age = int((now - initialized).total_seconds())
+            fetched = datetime.fromisoformat(origin["fetched_at_utc"])
+            retrieval_age = max(0, int((now - fetched).total_seconds()))
+            origin = {**origin, "retrieval_age_seconds": retrieval_age,
+                      "retrieval_freshness": "stale" if now - fetched > CACHE_TTL else "recent"}
         return {
             "city": city, "latitude": CITIES[city][0], "longitude": CITIES[city][1],
             "forecast_grid": {"latitude": grid[0], "longitude": grid[1]} if grid else None,
-            "forecast_init_utc": timestamp(day), "forecast_valid_utc": end,
-            "accumulation_start_utc": end - timedelta(days=1), "accumulation_end_utc": end,
+            "forecast_init_utc": initialized, "forecast_valid_utc": end,
+            "initialization_age_seconds": initialization_age, "forecast_window_status": window,
+            "accumulation_start_utc": start, "accumulation_end_utc": end,
             "lead_day": lead, "forecast_rainfall_mm": features["forecast_rainfall_mm"],
             "weather": {
                 "temperature_mean_c": features["forecast_temperature_mean_c"],

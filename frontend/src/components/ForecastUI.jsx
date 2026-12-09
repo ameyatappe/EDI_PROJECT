@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
+import { forecastWindowStatus } from "../forecastTiming.js";
 
 export function useResource(key, load) {
   const [attempt, setAttempt] = useState(0);
@@ -35,17 +36,50 @@ export function originLabel(origin) {
   if (!origin) return "Unavailable";
   if (origin.mode === "historical_replay") return "Historical replay";
   if (origin.mode === "retrospective") return "Retrospective";
-  if (origin.delivery === "cache_fallback") return origin.freshness === "older_cycle" ? "Older cached cycle" : "Stale cache";
-  if (origin.delivery === "cache") return "Cached forecast";
-  return origin.mode === "current" ? "Current forecast" : "Unverified inputs";
+  if (origin.delivery === "cache_fallback") return origin.freshness === "older_cycle" ? "Older cycle fallback" : "Stale cache fallback";
+  if (origin.delivery === "cache") return "Cached retrieval";
+  return origin.mode === "current" ? "Provider retrieval" : "Unverified inputs";
+}
+
+const windowLabels = {
+  elapsed: "Window elapsed",
+  in_progress: "Window in progress",
+  upcoming: "Window upcoming",
+};
+
+export function ForecastWindow({ record, onlyElapsed = false }) {
+  const [, refresh] = useState(0);
+  const status = forecastWindowStatus(record);
+  const boundary = status === "upcoming" ? record.accumulation_start_utc
+    : status === "in_progress" ? record.accumulation_end_utc || record.forecast_valid_utc : null;
+  useEffect(() => {
+    if (!boundary) return;
+    const delay = Math.max(0, Date.parse(boundary) - Date.now());
+    const timer = setTimeout(() => refresh((value) => value + 1), Math.min(delay + 10, 2147483647));
+    return () => clearTimeout(timer);
+  }, [boundary]);
+  if (!windowLabels[status] || (onlyElapsed && status !== "elapsed")) return null;
+  return <span className={onlyElapsed ? "window-elapsed" : `pill ${status === "elapsed" ? "caution" : "mode"}`}>
+    {windowLabels[status]}
+  </span>;
+}
+
+function ageAtResponse(seconds) {
+  if (!Number.isFinite(seconds)) return "";
+  const minutes = Math.floor(seconds / 60);
+  const age = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : minutes ? `${minutes}m` : "<1m";
+  return ` (${age} old when loaded)`;
 }
 
 export function Cycle({ record }) {
   const origin = record.data_origin;
   return <div className="cycle">
     <span className={`pill ${origin?.delivery === "cache_fallback" ? "caution" : "mode"}`}>{originLabel(origin)}</span>
-    <span>Initialized <strong>{utc(record.forecast_init_utc)}</strong></span>
-    {origin?.fetched_at_utc && <span>Fetched {utc(origin.fetched_at_utc)}</span>}
+    <span>Initialized <strong>{utc(record.forecast_init_utc)}</strong>{ageAtResponse(record.initialization_age_seconds)}</span>
+    {origin?.fetched_at_utc && <span>Retrieved {utc(origin.fetched_at_utc)}{ageAtResponse(origin.retrieval_age_seconds)}
+      {origin.retrieval_freshness && ` ? ${origin.retrieval_freshness} when loaded`}</span>}
+    {origin?.mode === "current" && <ForecastWindow record={record} />}
   </div>;
 }
 

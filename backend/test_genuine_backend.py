@@ -4,6 +4,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -13,7 +14,7 @@ import numpy as np
 
 from backend.main import create_app
 from backend.services.genuine import (
-    MODEL_DIR, REPLAY_DATE, ForecastArchive, probability_fields, timestamp,
+    MODEL_DIR, OUTAGE_COOLDOWN_SECONDS, REPLAY_DATE, ForecastArchive, probability_fields, timestamp,
 )
 from genuine_forecast import FEATURES, forecast_features
 
@@ -156,9 +157,11 @@ class GenuineBackendTests(unittest.TestCase):
                                         for r in fallback["results"]))
                     missing_cycle = REPLAY_DATE - timedelta(days=1)
                     self.assertEqual(client.get(f"/api/dashboard?init={missing_cycle}").status_code, 503)
-            with patch("backend.services.genuine.urlopen") as upstream:
-                handle = upstream.return_value.__enter__.return_value
-                handle.read.return_value = json.dumps(real_payload).encode()
+            archive.current_path(REPLAY_DATE).unlink()
+            archive = ForecastArchive(Path(temp), offline=False, clock=clock)
+            with patch("backend.services.genuine.urlopen", return_value=BytesIO(
+                json.dumps(real_payload).encode()
+            )) as upstream:
                 self.assertEqual(archive.get("current")[2]["delivery"], "upstream")
                 self.assertEqual(archive.get("current")[2]["delivery"], "cache")
                 upstream.assert_called_once()
@@ -202,8 +205,10 @@ class GenuineBackendTests(unittest.TestCase):
         candidate[0]["hourly"]["precipitation"][-1] = None
         bodies["missing_after_lead_seven"] = json.dumps(candidate).encode()
 
+        tick_offset = 0
         with TemporaryDirectory() as temp:
-            archive = ForecastArchive(Path(temp), offline=False, clock=clock)
+            archive = ForecastArchive(Path(temp), offline=False, clock=clock,
+                                      ticker=lambda: monotonic() + tick_offset)
             cache = archive.current_path(REPLAY_DATE)
             replay = archive.replay_path(REPLAY_DATE)
             replay.parent.mkdir(parents=True)
@@ -211,9 +216,10 @@ class GenuineBackendTests(unittest.TestCase):
             with TestClient(create_app(archive=archive, load_regressor=False)) as client:
                 expected = client.get("/api/dashboard?mode=replay").json()["results"]
                 for name, body in bodies.items():
+                    tick_offset += OUTAGE_COOLDOWN_SECONDS + 1
                     with self.subTest(name=name), patch(
                         "backend.services.genuine.urlopen", side_effect=lambda *a, **k: BytesIO(body)
-                    ), patch("backend.services.genuine.sleep"):
+                    ) as upstream, patch("backend.services.genuine.sleep"):
                         missing = client.get("/api/dashboard?mode=current")
                         self.assertEqual(missing.status_code, 503)
                         self.assertEqual(missing.json()["detail"]["code"], "forecast_unavailable")
@@ -230,6 +236,7 @@ class GenuineBackendTests(unittest.TestCase):
                             self.assertEqual(row["weather"], approved["weather"])
                             self.assertEqual(row["bust_probability"], approved["bust_probability"])
                         self.assertEqual(cache.read_bytes(), before)
+                        self.assertEqual(upstream.call_count, 2)
                         cache.unlink()
 
                 replay.write_bytes(b"[null,null,null,null,null]")
