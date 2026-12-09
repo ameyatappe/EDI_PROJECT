@@ -6,7 +6,7 @@ services:
     plan: free
     autoDeployTrigger: "off"
     buildCommand: 'python -m pip install --only-binary=:all: -r requirements-render.txt && python scripts/restore_render_data.py'
-    startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --limit-concurrency 32
+    startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --limit-concurrency 32 --no-proxy-headers
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
@@ -21,6 +21,10 @@ services:
         value: "1"
       - key: OMP_NUM_THREADS
         value: "1"
+      - key: FORECAST_BODY_LIMIT_BYTES
+        value: "131072"
+      - key: FORECAST_REQUESTS_PER_MINUTE
+        value: "240"
       - key: CORS_ORIGINS
         sync: false
       - key: FORSURE_DATA_SHA256

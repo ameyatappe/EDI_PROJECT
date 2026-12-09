@@ -1,0 +1,39 @@
+name: Regression checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    env:
+      FORSURE_DATA_URL: https://github.com/ameyatappe/EDI_PROJECT/releases/download/forsure-historical-v1/forsure-historical-v1.zip
+      FORSURE_DATA_SHA256: 44e9568d20a0d4b0501bb68c2c199b4ecb9c73c21a44b27ad783bbd80f92d209
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: |
+          python -m pip install -r requirements.txt pytest==9.1.1 httpx==0.28.1 requests==2.33.0
+          python -m pip check
+          python scripts/restore_render_data.py
+      - run: |
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl --fail --retry 20 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:8000/api/health
+          python -m pytest -q
+      - working-directory: frontend
+        run: |
+          npm ci
+          node --test tests/*.test.mjs
+          npm run build

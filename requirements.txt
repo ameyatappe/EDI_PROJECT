@@ -1,9 +1,2 @@
-fastapi
-uvicorn[standard]
-pydantic
-pandas
-numpy
-xgboost
-scikit-learn
-joblib
-pyarrow
+-r requirements-render.txt
+xgboost==3.4.1

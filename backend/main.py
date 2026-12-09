@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.request_limits import ForecastRequestLimits
 from backend.routes.genuine import router as genuine_router
 from backend.services.genuine import (
     MODEL_DIR, REPLAY_DATE, ForecastArchive, ForecastError, GenuineService,
@@ -17,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False,
-               load_regressor=True, require_history=False, cors_origins=None):
+               load_regressor=True, require_history=False, cors_origins=None,
+               body_limit=131072, rate_limit=240):
     @asynccontextmanager
     async def lifespan(app):
         app.state.genuine_service = None
@@ -51,9 +53,10 @@ def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False,
         version="2.0.0", lifespan=lifespan,
     )
     app.state.require_history = require_history
+    app.add_middleware(ForecastRequestLimits, body_limit=body_limit, rate_limit=rate_limit)
     app.add_middleware(CORSMiddleware, allow_origins=["*"] if cors_origins is None else cors_origins,
                        allow_credentials=False,
-                       allow_methods=["*"], allow_headers=["*"])
+                       allow_methods=["*"], allow_headers=["*"], expose_headers=["Retry-After"])
     app.include_router(genuine_router)
 
     @app.exception_handler(ForecastError)
@@ -67,6 +70,12 @@ def create_app(*, model_directory=MODEL_DIR, archive=None, enable_legacy=False,
         return JSONResponse(status_code=422, content={"detail": [
             {key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()
         ]})
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, error: Exception):
+        return JSONResponse(status_code=500, content={
+            "detail": {"code": "internal_error", "message": "The forecast service could not complete the request."},
+        })
 
     @app.get("/")
     def root():
@@ -96,6 +105,8 @@ app = create_app(
     enable_legacy=os.getenv("ENABLE_LEGACY_DEMO") == "1",
     load_regressor=os.getenv("LOAD_EXPERIMENTAL_REGRESSOR", "1") == "1",
     require_history=os.getenv("REQUIRE_HISTORICAL_ASSETS") == "1",
+    body_limit=int(os.getenv("FORECAST_BODY_LIMIT_BYTES", "131072")),
+    rate_limit=int(os.getenv("FORECAST_REQUESTS_PER_MINUTE", "240")),
     cors_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()],
 )
 

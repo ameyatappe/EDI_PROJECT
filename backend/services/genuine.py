@@ -30,6 +30,14 @@ SOURCE = "Open-Meteo Single Runs API / ECMWF IFS HRES (ecmwf_ifs)"
 REFERENCE = "ECMWF ERA5 gridded reanalysis via Open-Meteo"
 SCOPE = "EDI demonstration for five evaluated cities and leads 1–7"
 CACHE_TTL = timedelta(minutes=15)
+APPROVED_ARTIFACTS = {
+    "classifier.joblib": "ec8a7e8b00ca8c6ab0a440359b3d3a48b0b86a7e55b81d4ef478976b36732be4",
+    "calibration.json": "35d181cd215fa01dfe31631414f741e2ead238f6f97f5452d8f428de3a55e500",
+    "model_metadata.json": "bf9a32cb99a8e3f1638e204032590e3e09d77c0d1e32af58b06d73d6558ebf87",
+    "classifier_explanations.json": "caae0e6166dae0e005042e39040d92bb4d30511eb3ed58535cab97566fcaa630",
+    "evaluation.json": "a6d65cd32204ef92ba18f73b2923ea28df0fd11cab0148444d09e8d42555e01c",
+    "regressor.json": "bcd1f03f88795ad30bcdc9cb0af469debfb94f9f8a4430baf68f5ddfe76af5af",
+}
 REQUEST_BUDGET_SECONDS = 10
 ATTEMPT_TIMEOUT_SECONDS = 3.5
 OUTAGE_COOLDOWN_SECONDS = 30
@@ -278,6 +286,12 @@ class ForecastArchive:
 class GenuineService:
     def __init__(self, directory=MODEL_DIR, archive=None, *, load_regressor=True):
         self.archive = archive or ForecastArchive()
+        for name, digest in APPROVED_ARTIFACTS.items():
+            if name == "regressor.json" and not load_regressor:
+                continue
+            with (directory / name).open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise ValueError(f"Artifact digest differs from approved release: {name}")
         self.model = GenuineForecastModel(directory, load_regressor=load_regressor)
         meta = self.model.metadata
         calibration = json.loads((directory / "calibration.json").read_bytes())
