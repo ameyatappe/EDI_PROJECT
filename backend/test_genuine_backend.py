@@ -16,7 +16,7 @@ from backend.main import create_app
 from backend.services.genuine import (
     MODEL_DIR, OUTAGE_COOLDOWN_SECONDS, REPLAY_DATE, ForecastArchive, probability_fields, timestamp,
 )
-from genuine_forecast import FEATURES, forecast_features
+from genuine_forecast import FEATURES, feature_matrix, forecast_features, probabilities
 
 
 class GenuineBackendTests(unittest.TestCase):
@@ -89,6 +89,18 @@ class GenuineBackendTests(unittest.TestCase):
         self.assertTrue(actual["global_importance"])
         self.assertTrue(probability_fields(0.20, 0.20)["is_bust"])
         self.assertFalse(probability_fields(np.nextafter(0.20, 0.0), 0.20)["is_bust"])
+
+    def test_frozen_scores_match_across_batch_shapes(self):
+        service = self.app.state.genuine_service
+        _, forecast, _ = service.archive.get("replay", REPLAY_DATE)
+        rows = [forecast_features(hourly, timestamp(REPLAY_DATE), lead)
+                for hourly, _ in forecast.values() for lead in range(1, 8)]
+        scores = service.score(rows)
+        np.testing.assert_array_equal(scores, [service.score(row)[0] for row in rows])
+        approved = probabilities(service.model.classifier, service.model.kind,
+                                 feature_matrix(rows), service.model.calibration)
+        np.testing.assert_allclose(scores, approved, rtol=0, atol=1e-13)
+        np.testing.assert_array_equal(scores >= 0.20, approved >= 0.20)
 
     def test_explicit_feature_schema_and_reconstruction(self):
         archive = self.app.state.genuine_service.archive

@@ -18,7 +18,7 @@ from urllib.request import urlopen
 import numpy as np
 import pandas as pd
 
-from genuine_forecast import BUST_MM, FEATURES, GenuineForecastModel, feature_matrix, probabilities
+from genuine_forecast import BUST_MM, FEATURES, GenuineForecastModel, feature_matrix
 from scripts.acquire_historical import DATA, request_details
 from scripts.provider_validation import CITIES, decode_json, forecast_batch
 
@@ -338,9 +338,20 @@ class GenuineService:
             ],
         }
 
+    def _logistic_terms(self, records):
+        scaler, logistic = (step[1] for step in self.model.classifier.steps)
+        return scaler.transform(feature_matrix(records)) * logistic.coef_[0], float(logistic.intercept_[0])
+
     def score(self, records):
-        result = probabilities(self.model.classifier, self.model.kind, feature_matrix(records),
-                               self.model.calibration)
+        terms, base = self._logistic_terms(records)
+        slope, intercept = (self.model.calibration[key] for key in ("slope", "intercept"))
+        # Use the same scalar reduction and sigmoid for each row, independent of
+        # batch shape and the BLAS/SIMD paths selected by the host.
+        scores = []
+        for row in terms:
+            scaled = slope * (base + math.fsum(row)) + intercept
+            scores.append(1 / (1 + math.exp(-np.clip(scaled, -700, 700))))
+        result = np.asarray(scores)
         if not np.isfinite(result).all() or ((result < 0) | (result > 1)).any():
             raise ForecastError(503, "prediction_unavailable", "The model returned invalid probabilities.")
         return result
@@ -382,14 +393,13 @@ class GenuineService:
         }
 
     def local_explanation(self, features):
-        matrix = feature_matrix(features)
-        scaler, logistic = (step[1] for step in self.model.classifier.steps)
-        contributions = scaler.transform(matrix)[0] * logistic.coef_[0]
+        terms, base = self._logistic_terms(features)
+        contributions = terms[0]
         return {
             "method": "LinearSHAP", "scale": "raw model log-odds before calibration",
             "background": "training feature mean",
-            "base_value": float(logistic.intercept_[0]),
-            "raw_model_output": float(self.model.classifier.decision_function(matrix)[0]),
+            "base_value": base,
+            "raw_model_output": base + math.fsum(contributions),
             "features": [{"name": key, "value": features[key], "contribution": float(value)}
                          for key, value in zip(FEATURES, contributions, strict=True)],
             "global_importance": self.explanation["global_importance"],
