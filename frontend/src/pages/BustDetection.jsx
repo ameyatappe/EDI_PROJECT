@@ -25,11 +25,11 @@ function Explain({ row }) {
     return <>
       <Panel title={`Local explanation · Day ${row.lead_day}`} subtitle="LinearSHAP · Raw model log-odds before calibration">
         <div className="explain-lede">
-          <p>Positive contributions raise the model score. Negative contributions lower it, relative to the training feature mean.</p>
+          <p>SHAP describes how the model scored these forecast inputs. Positive contributions raise the model score and negative contributions lower it relative to the training feature mean.</p>
           <dl className="inline-facts"><div><dt>Base value</dt><dd>{number(x.base_value, 3)}</dd></div>
             <div><dt>Raw model score</dt><dd>{number(x.raw_model_output, 3)}</dd></div></dl>
         </div>
-        <div className="table-wrap"><table className="shap-table"><thead><tr><th>Feature</th><th>Forecast value</th><th>Signed contribution</th><th><span className="sr-only">Contribution magnitude</span></th></tr></thead>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="SHAP contribution table"><table className="shap-table"><thead><tr><th>Feature</th><th>Forecast value</th><th>Signed contribution</th><th><span className="sr-only">Contribution magnitude</span></th></tr></thead>
           <tbody>{x.features.map(({ name, value, contribution }) => {
             const [label, unit] = labels[name] || [name, ""];
             return <tr key={name}><th scope="row">{label}</th><td>{number(value, 2)} {unit}</td><td>{contribution > 0 ? "+" : ""}{number(contribution, 3)}</td>
@@ -65,7 +65,7 @@ export default function BustDetection({ cities }) {
           <Panel title="Calibrated bust probability" subtitle="Probability of an absolute 24-hour error above 20 mm relative to ERA5"><LeadTimeGraph metric="bust_probability" rows={rows} lead={lead} onSelect={setLead} /></Panel>
         </div>
         <Panel title="Daily forecast details" subtitle="Choose a lead to view its local explanation.">
-          <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Valid through</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th></tr></thead>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Daily forecast table"><table><thead><tr><th>Lead</th><th>Valid through</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.lead_day} className={row.lead_day === lead ? "row-selected" : undefined}>
               <th scope="row"><button className="text-button" aria-pressed={row.lead_day === lead} onClick={() => setLead(row.lead_day)}>Day {row.lead_day}</button></th>
               <td>{utc(row.forecast_valid_utc)}{row.data_origin.mode === "current" && <ForecastWindow record={row} onlyElapsed />}</td><td>{number(row.forecast_rainfall_mm)} mm</td><td>{percentage(row.bust_probability)}</td><td><Risk row={row} /></td>

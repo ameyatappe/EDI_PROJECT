@@ -52,8 +52,9 @@ function requirePrediction(row) {
   }
 }
 
-function readPredictions(data) {
-  data.results.forEach(requirePrediction);
+function readPredictions(data, validate = requirePrediction) {
+  if (!Array.isArray(data?.results)) throw new Error("The backend returned an incomplete forecast list.");
+  data.results.forEach(validate);
   return data;
 }
 
@@ -97,18 +98,18 @@ export function forCycle(cycle) {
   return {
     async dashboard(lead, signal) {
       const data = await request("dashboard", { ...query, lead_day: lead, signal });
-      data.results.forEach((row) => read(row, null, lead));
-      return data;
+      return readPredictions(data, (row) => read(row, null, lead));
     },
     async map(lead, signal) {
       const data = await request("bust-map", { ...query, lead_day: lead, signal });
+      if (!Array.isArray(data?.features)) throw new Error("The backend returned an incomplete risk map.");
       data.features.forEach(({ properties }) => read(properties, null, lead));
       if (cycle.olderCycle && data.features.length) data.data_origin = data.features[0].properties.data_origin;
       return data;
     },
     async forecast(city, signal) {
       const data = await request(`forecast/${encodeURIComponent(city)}`, { ...query, signal });
-      data.results.forEach((row) => read(row, city));
+      readPredictions(data, (row) => read(row, city));
       if (data.results.length !== 7 || data.results.some((row, index) => row.lead_day !== index + 1)) {
         throw new Error("The selected city forecast did not include all seven leads.");
       }

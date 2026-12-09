@@ -54,7 +54,7 @@ export default function Dashboard({ cities, navigate, model }) {
             <div><dt>Mean wind</dt><dd>{Number.isFinite(selected.weather?.wind_mean_ms) ? `${number(selected.weather.wind_mean_ms)} m/s` : "—"}</dd></div></dl>
         </section>
         <section className={`risk-glass ${selected.is_bust ? "risk-glass-flagged" : ""}`}><h2>AI forecast bust risk</h2><strong>{percentage(selected.bust_probability)}</strong><Risk row={selected} />
-          <p>Chance of a 24-hour rainfall error exceeding 20 mm relative to ERA5 reanalysis.</p>
+          <p>Chance of a rainfall forecast error above 20 mm over 24 hours relative to ERA5. A low score carries no accuracy or safety guarantee.</p>
           <button className="glass-action" onClick={() => navigate("forecast", city, lead)}>View AI explanation →</button>
         </section>
       </div>
@@ -78,14 +78,14 @@ export default function Dashboard({ cities, navigate, model }) {
           <div className="summary"><span>Model version</span><strong className="version">{selected.model_version}</strong><small>{model.data?.classifier || "Model information unavailable"}</small></div>
         </div>
         <Panel title="City forecasts" subtitle={`Forecast rainfall totals and model classifications for day ${lead}.`}>
-          <div className="table-wrap"><table><thead><tr><th>City</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th><th><span className="sr-only">Details</span></th></tr></thead>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="City forecast table"><table><thead><tr><th>City</th><th>Rainfall</th><th>Bust probability</th><th>Classification</th><th><span className="sr-only">Details</span></th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.city}><th scope="row">{row.city}</th><td>{number(row.forecast_rainfall_mm)} mm</td><td><strong>{percentage(row.bust_probability)}</strong></td><td><Risk row={row} /></td>
               <td><button className="text-button" onClick={() => navigate("forecast", row.city, row.lead_day)}>Analyze <span aria-hidden="true">→</span><span className="sr-only"> {row.city}</span></button></td></tr>)}</tbody>
           </table></div>
         </Panel>
         <Panel title="Bust-risk indicators" subtitle="Research demonstration flags for the selected lead.">
           {flagged.length ? <ul className="alert-list">{flagged.map((row) => <li key={row.city}>
-            <div><strong>{row.city}</strong><p>Day {row.lead_day} · {percentage(row.bust_probability)} probability · {number(row.forecast_rainfall_mm)} mm</p></div>
+            <div><strong>{row.city}</strong><p>Day {row.lead_day} · {percentage(row.bust_probability)} bust probability · {number(row.forecast_rainfall_mm)} mm</p></div>
             <button className="text-button" onClick={() => navigate("forecast", row.city, row.lead_day)}>View explanation <span aria-hidden="true">→</span></button>
           </li>)}</ul> : <div className="empty-inline">No forecasts are flagged for day {lead} in this cycle.</div>}
         </Panel>

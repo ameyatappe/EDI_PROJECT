@@ -75,3 +75,11 @@ test("forecast validity advances independently of a recent retrieval", () => {
   assert.equal(forecastWindowStatus(window, end), "elapsed");
   assert.equal(forecastWindowStatus({ ...window, forecast_window_status: "elapsed" }, start), "elapsed");
 });
+
+test("missing predictions are reported explicitly without substitute rainfall or risk", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ results: null }));
+  const client = forCycle(demo);
+  await assert.rejects(client.dashboard(1), /incomplete forecast list/);
+  fetch.mock.mockImplementation(async () => Response.json({ results: [{ ...row(), forecast_rainfall_mm: null }] }));
+  await assert.rejects(client.dashboard(1), /incomplete prediction/);
+});
