@@ -59,6 +59,25 @@ def test_tampered_model_fails_before_deserialization_then_original_rolls_back(tm
         assert client.get("/api/health").status_code == 200
 
 
+def test_model_json_integrity_is_portable_across_checkout_line_endings(tmp_path):
+    for endings in (b"\n", b"\r\n"):
+        for name in APPROVED_ARTIFACTS:
+            artifact = (MODEL_DIR / name).read_bytes()
+            if name.endswith(".json"):
+                artifact = artifact.replace(b"\r\n", b"\n").replace(b"\n", endings)
+            (tmp_path / name).write_bytes(artifact)
+        with TestClient(create_app(model_directory=tmp_path, load_regressor=False)) as client:
+            assert client.get("/api/health").status_code == 200
+
+    calibration = tmp_path / "calibration.json"
+    calibration.write_bytes(calibration.read_bytes().replace(b'"threshold": 0.2', b'"threshold": 0.3'))
+    with patch("genuine_forecast.joblib.load") as load, TestClient(
+        create_app(model_directory=tmp_path, load_regressor=False)
+    ) as client:
+        assert client.get("/api/health").status_code == 503
+        load.assert_not_called()
+
+
 def test_unexpected_server_exception_is_sanitized():
     app = create_app(load_regressor=False)
 
