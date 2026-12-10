@@ -5,6 +5,8 @@ import WeatherBackground from "../components/WeatherBackground";
 import LeadTimeGraph from "../components/LeadTimeGraph";
 import { weatherCondition } from "../weather";
 
+import { useCurrentWeather, CurrentReading } from "../components/CurrentReading";
+
 function WeatherIcon({ theme }) {
   const rain = ["drizzle", "rain", "heavy"].includes(theme);
   return <svg className={`weather-symbol symbol-${theme}`} viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -18,7 +20,8 @@ function WeatherIcon({ theme }) {
 }
 
 export default function Dashboard({ cities, navigate, model }) {
-  const { city, setCity, lead, setLead, cycle } = useForecastSelection();
+  const { city, setCity, lead, setLead, cycle, mode } = useForecastSelection();
+  const current = useCurrentWeather(mode === "current" ? city : null);
   const forecast = useForecastResource(`dashboard/${city}/${lead}`, async (client, signal) => {
     const [forecast, overview] = await Promise.all([client.forecast(city, signal), client.dashboard(lead, signal)]);
     const selected = forecast.results.find((row) => row.lead_day === lead);
@@ -35,11 +38,12 @@ export default function Dashboard({ cities, navigate, model }) {
   const flagged = rows.filter((row) => row.is_bust);
   const [theme, condition] = weatherCondition(selected);
   return <>
-    <WeatherBackground theme={cycle.loading || forecast.loading ? null : theme} />
+    <WeatherBackground key={mode + city} theme={mode === "current" ? (current.status === "fresh" ? current.data.theme : "neutral") : cycle.loading || forecast.loading ? null : theme} />
     <Title title={city} description="Forecast outlook and AI-estimated bust risk.">
       <CitySelect city={city} cities={cities} onChange={setCity} />
       <LeadSelect lead={lead} onChange={setLead} />
     </Title>
+    {mode === "current" && <CurrentReading city={city} reading={current} />}
     <Resource state={forecast} label="Forecast dashboard">{({ results }) => <>
       <Cycle record={selected} />
       <div className="weather-hero">

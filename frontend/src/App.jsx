@@ -43,7 +43,7 @@ export default function App() {
   const requestedInit = mode === "replay" ? replayInit : null;
   const cycle = useResource(mode && (mode === "current" || requestedInit) ? `${mode}/${requestedInit}` : null,
     (signal) => api.resolveCycle(mode, requestedInit, signal));
-  const selection = { city, setCity, lead, setLead, cycle };
+  const selection = { city, setCity, lead, setLead, cycle, mode };
   useEffect(() => {
     const listener = () => setPage(activePage());
     window.addEventListener("hashchange", listener);
